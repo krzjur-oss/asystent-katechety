@@ -1,0 +1,6 @@
+{
+  "name": "Katecheza w szkole – asystent katechety",
+  "description": "Praktyczne narzędzie wspierające świeckiego katechetę w przygotowaniu i prowadzeniu lekcji religii rzymskokatolickiej w klasach I–VIII szkoły podstawowej.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

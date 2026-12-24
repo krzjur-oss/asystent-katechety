@@ -1,0 +1,937 @@
+import { useEffect, useState } from 'react';
+import { BookOpen, Info, Presentation } from 'lucide-react';
+import {
+  DEFAULT_SCHOOL_YEAR,
+  DEMO_BIBLICAL_LIBRARY,
+  DEMO_DOCTRINAL_SOURCES,
+  DEMO_LESSON,
+  DEMO_SETTINGS,
+  createEmptySettings,
+} from './data/demoLesson';
+import {
+  BiblicalEntry,
+  ClassCurriculumProfile,
+  DoctrinalSource,
+  GradeLevel,
+  LessonPlan,
+  LessonSettings,
+  LessonStage,
+  VERIFY_LESSON_TEXT,
+  createEmptyAdaptationChecklist,
+  createEmptyReviewChecklist,
+} from './types/lesson';
+import { applyReviewInvalidationOnEdit } from './utils/doctrinalChecks';
+import { rescaleStageMinutes } from './utils/lessonUtils';
+import { HomeView } from './components/HomeView';
+import { LessonSettingsForm } from './components/LessonSettingsForm';
+import { LessonPlanView } from './components/LessonPlanView';
+import { ActivitiesView } from './components/ActivitiesView';
+import { MaterialsView } from './components/MaterialsView';
+import { PresentationMode } from './components/PresentationMode';
+import { GuideModal } from './components/GuideModal';
+
+type AppTab = 'start' | 'ustawienia' | 'konspekt' | 'quizy' | 'materialy';
+
+const STORAGE_KEY_SETTINGS = 'katecheza_szkola_settings_v2';
+const STORAGE_KEY_LESSON = 'katecheza_szkola_lesson_v2';
+const STORAGE_KEY_PROFILES = 'katecheza_szkola_class_profiles_v1';
+const STORAGE_KEY_SAVED_LESSONS = 'katecheza_szkola_saved_lessons_v1';
+const STORAGE_KEY_BIBLICAL = 'katecheza_szkola_biblical_lib_v1';
+const STORAGE_KEY_DOCTRINAL_SOURCES = 'katecheza_szkola_doctrinal_sources_v1';
+const STORAGE_KEY_NO_AI_NOTICE_DISMISSED = 'katecheza_szkola_no_ai_notice_dismissed_v1';
+
+function resolveApiUrl(pathname: string): string {
+  const rawBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+  if (!rawBase) return pathname;
+  try {
+    const parsed = new URL(rawBase);
+    if (parsed.protocol !== 'https:') return pathname;
+    return `${parsed.href.replace(/\/+$/, '')}${pathname}`;
+  } catch {
+    return pathname;
+  }
+}
+
+const NAV_ITEMS: { id: AppTab; label: string }[] = [
+  { id: 'start', label: 'Start' },
+  { id: 'ustawienia', label: 'Ustawienia' },
+  { id: 'konspekt', label: 'Konspekt' },
+  { id: 'quizy', label: 'Quizy' },
+  { id: 'materialy', label: 'Materiały' },
+];
+
+function loadSaved<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as T;
+    return parsed !== null && parsed !== undefined ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function hydrateLesson(raw: Partial<LessonPlan>): LessonPlan {
+  return {
+    ...DEMO_LESSON,
+    ...raw,
+    schoolYear: raw.schoolYear ?? DEFAULT_SCHOOL_YEAR,
+    lessonDate: raw.lessonDate ?? '',
+    individualTeaching: Boolean(raw.individualTeaching),
+    biblicalQuotePasted: raw.biblicalQuotePasted ?? '',
+    postLessonReflection: raw.postLessonReflection ?? '',
+    adaptationChecklist: {
+      ...createEmptyAdaptationChecklist(),
+      ...(raw.adaptationChecklist ?? {}),
+    },
+    reviewStatus: raw.reviewStatus ?? 'wersja_robocza',
+    reviewVersion:
+      typeof raw.reviewVersion === 'number' && Number.isFinite(raw.reviewVersion) && raw.reviewVersion >= 1
+        ? raw.reviewVersion
+        : 1,
+    lastReviewedAt: raw.lastReviewedAt,
+    reviewChecklist: {
+      ...createEmptyReviewChecklist(),
+      ...(raw.reviewChecklist ?? {}),
+    },
+    reviewHistory: Array.isArray(raw.reviewHistory) ? raw.reviewHistory : [],
+    doctrinalClaims: Array.isArray(raw.doctrinalClaims) ? raw.doctrinalClaims : [],
+    activities: {
+      ...DEMO_LESSON.activities,
+      ...(raw.activities ?? {}),
+      heroScenarios:
+        raw.activities?.heroScenarios?.length
+          ? raw.activities.heroScenarios
+          : DEMO_LESSON.activities.heroScenarios,
+      finishSentences:
+        raw.activities?.finishSentences?.length
+          ? raw.activities.finishSentences
+          : DEMO_LESSON.activities.finishSentences,
+    },
+  };
+}
+
+function hydrateSettings(raw: Partial<LessonSettings>): LessonSettings {
+  return {
+    ...DEMO_SETTINGS,
+    ...raw,
+    individualTeaching: Boolean(raw.individualTeaching),
+    schoolYear: raw.schoolYear ?? DEFAULT_SCHOOL_YEAR,
+    lessonDate: raw.lessonDate ?? '',
+    programName: raw.programName ?? '',
+    textbookTitleAndNumber: raw.textbookTitleAndNumber ?? '',
+    dioceseNotes: raw.dioceseNotes ?? '',
+  };
+}
+
+function normalizeNoteType(value: unknown): LessonStage['noteType'] {
+  if (value === 'biblia' || value === 'nauczanie_kosciola' || value === 'dydaktyka') {
+    return value;
+  }
+  return 'dydaktyka';
+}
+
+function buildLessonFromAiPayload(
+  raw: Record<string, unknown>,
+  settings: LessonSettings
+): LessonPlan {
+  const safeStr = (val: unknown, fb = ''): string =>
+    typeof val === 'string' && val.trim() ? val.trim() : fb;
+  const safeStrArray = (val: unknown, fb: string[] = []): string[] =>
+    Array.isArray(val)
+      ? val.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      : fb;
+
+  const rawStages = Array.isArray(raw.stages) ? raw.stages : [];
+  const stages: LessonStage[] = rawStages.slice(0, 8).map((item, idx) => {
+    const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const dur = Number(obj.durationMinutes);
+    return {
+      id: `ai-stage-${idx + 1}`,
+      label: safeStr(obj.label, `Etap ${idx + 1}`),
+      durationMinutes: Number.isFinite(dur) && dur >= 1 ? Math.round(dur) : 5,
+      teacherAction: safeStr(obj.teacherAction, ''),
+      studentPrompt: safeStr(obj.studentPrompt, ''),
+      noteType: normalizeNoteType(obj.noteType),
+    };
+  });
+
+  const normalizedStages =
+    stages.length > 0
+      ? rescaleStageMinutes(stages, settings.durationMinutes)
+      : rescaleStageMinutes(DEMO_LESSON.stages, settings.durationMinutes);
+
+  const mcRaw = Array.isArray(raw.multipleChoice) ? raw.multipleChoice : [];
+  const multipleChoice = mcRaw
+    .map((item, i) => {
+      const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      const options = safeStrArray(obj.options);
+      const correctIndex = Number(obj.correctIndex);
+      if (!obj.question || options.length < 2) return null;
+      return {
+        id: `ai-mc-${i + 1}`,
+        question: safeStr(obj.question),
+        options,
+        correctIndex:
+          Number.isInteger(correctIndex) && correctIndex >= 0 && correctIndex < options.length
+            ? correctIndex
+            : 0,
+        explanation: safeStr(obj.explanation, ''),
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const tfRaw = Array.isArray(raw.trueFalse) ? raw.trueFalse : [];
+  const trueFalse = tfRaw
+    .map((item, i) => {
+      const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      if (!obj.statement) return null;
+      return {
+        id: `ai-tf-${i + 1}`,
+        statement: safeStr(obj.statement),
+        isTrue: Boolean(obj.isTrue),
+        explanation: safeStr(obj.explanation, ''),
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const matchRaw = Array.isArray(raw.matching) ? raw.matching : [];
+  const matching = matchRaw
+    .map((item, i) => {
+      const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      if (!obj.term || !obj.definition) return null;
+      return {
+        id: `ai-mat-${i + 1}`,
+        term: safeStr(obj.term),
+        definition: safeStr(obj.definition),
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const openRaw = Array.isArray(raw.openQuestions) ? raw.openQuestions : [];
+  const openQuestions = openRaw
+    .map((item, i) => {
+      const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      if (!obj.question) return null;
+      return {
+        id: `ai-oq-${i + 1}`,
+        question: safeStr(obj.question),
+        reflectionHint: safeStr(obj.reflectionHint, ''),
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const ordRaw = Array.isArray(raw.ordering) ? raw.ordering : [];
+  const ordering = ordRaw
+    .map((item, i) => {
+      const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      if (!obj.text) return null;
+      const ord = Number(obj.correctOrder);
+      return {
+        id: `ai-ord-${i + 1}`,
+        text: safeStr(obj.text),
+        correctOrder: Number.isInteger(ord) && ord >= 1 ? ord : i + 1,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .sort((a, b) => a.correctOrder - b.correctOrder)
+    .map((item, i) => ({ ...item, correctOrder: i + 1 }));
+
+  const heroRaw = Array.isArray(raw.heroScenarios) ? raw.heroScenarios : [];
+  const heroScenarios = heroRaw
+    .map((item, i) => {
+      const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      if (!obj.situation || !obj.question) return null;
+      return {
+        id: `ai-hs-${i + 1}`,
+        situation: safeStr(obj.situation),
+        question: safeStr(obj.question),
+        reflection: safeStr(obj.reflection, ''),
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  const finishRaw = Array.isArray(raw.finishSentences) ? raw.finishSentences : [];
+  const finishSentences = finishRaw
+    .map((item, i) => {
+      const obj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      if (!obj.stem) return null;
+      return {
+        id: `ai-fs-${i + 1}`,
+        stem: safeStr(obj.stem),
+        exampleCompletion: safeStr(obj.exampleCompletion, ''),
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  return {
+    id: `ai-${Date.now()}`,
+    source: 'ai',
+    savedAt: new Date().toISOString(),
+    schoolYear: settings.schoolYear || DEFAULT_SCHOOL_YEAR,
+    lessonDate: settings.lessonDate,
+    title: safeStr(raw.title, settings.topic),
+    grade: settings.grade,
+    durationMinutes: settings.durationMinutes,
+    individualTeaching: settings.individualTeaching,
+    biblicalReference: safeStr(raw.biblicalReference, settings.biblicalReference),
+    biblicalQuotePasted: settings.pastedBiblicalText,
+    biblicalParaphrase: safeStr(raw.biblicalParaphrase, ''),
+    churchTeachingNote: safeStr(raw.churchTeachingNote, ''),
+    didacticNote: safeStr(raw.didacticNote, ''),
+    mainGoal: safeStr(raw.mainGoal, ''),
+    specificGoals: safeStrArray(raw.specificGoals),
+    methodsAndForms: safeStr(raw.methodsAndForms, ''),
+    materials: safeStrArray(raw.materials),
+    stages: normalizedStages,
+    discussionQuestions: safeStrArray(raw.discussionQuestions),
+    exerciseTitle: safeStr(raw.exerciseTitle, 'Ćwiczenie'),
+    exerciseInstructions: safeStr(raw.exerciseInstructions, ''),
+    exerciseWorksheetLines: 5,
+    checkQuestions: safeStrArray(raw.checkQuestions),
+    adaptationTip: safeStr(raw.adaptationTip, ''),
+    adaptationChecklist: createEmptyAdaptationChecklist(),
+    homeworkOption: safeStr(raw.homeworkOption, ''),
+    summaryPoints: safeStrArray(raw.summaryPoints),
+    teacherNotes: settings.teacherRemarks,
+    postLessonReflection: '',
+    reviewStatus: 'wersja_robocza',
+    reviewVersion: 1,
+    reviewChecklist: createEmptyReviewChecklist(),
+    reviewHistory: [
+      {
+        id: `hist-ai-${Date.now()}`,
+        version: 1,
+        date: new Date().toISOString(),
+        status: 'wersja_robocza',
+        summary:
+          'Propozycja AI utworzona jako wersja robocza — wymaga sprawdzenia przez katechetę.',
+        usedSourceTitles: [],
+      },
+    ],
+    doctrinalClaims: [
+      ...(safeStr(raw.biblicalParaphrase)
+        ? [
+            {
+              id: `claim-ai-biblia-${Date.now()}`,
+              statement: safeStr(raw.biblicalParaphrase).slice(0, 220),
+              contentKind: 'parafraza' as const,
+            },
+          ]
+        : []),
+      ...(safeStr(raw.churchTeachingNote)
+        ? [
+            {
+              id: `claim-ai-nauczanie-${Date.now() + 1}`,
+              statement: safeStr(raw.churchTeachingNote).slice(0, 220),
+              contentKind: 'wymaga_sprawdzenia' as const,
+            },
+          ]
+        : []),
+    ],
+    activities: {
+      multipleChoice:
+        multipleChoice.length > 0 ? multipleChoice : DEMO_LESSON.activities.multipleChoice,
+      trueFalse: trueFalse.length > 0 ? trueFalse : DEMO_LESSON.activities.trueFalse,
+      matching: matching.length > 0 ? matching : DEMO_LESSON.activities.matching,
+      openQuestions:
+        openQuestions.length > 0 ? openQuestions : DEMO_LESSON.activities.openQuestions,
+      ordering: ordering.length > 0 ? ordering : DEMO_LESSON.activities.ordering,
+      heroScenarios:
+        heroScenarios.length > 0 ? heroScenarios : DEMO_LESSON.activities.heroScenarios,
+      finishSentences:
+        finishSentences.length > 0 ? finishSentences : DEMO_LESSON.activities.finishSentences,
+    },
+  };
+}
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<AppTab>('start');
+  const [settings, setSettings] = useState<LessonSettings>(() =>
+    hydrateSettings(loadSaved<Partial<LessonSettings>>(STORAGE_KEY_SETTINGS, DEMO_SETTINGS))
+  );
+  const [lesson, setLesson] = useState<LessonPlan>(() =>
+    hydrateLesson(loadSaved<Partial<LessonPlan>>(STORAGE_KEY_LESSON, DEMO_LESSON))
+  );
+  const [classProfiles, setClassProfiles] = useState<
+    Partial<Record<GradeLevel, ClassCurriculumProfile>>
+  >(() => loadSaved(STORAGE_KEY_PROFILES, {}));
+  const [savedLessons, setSavedLessons] = useState<LessonPlan[]>(() => {
+    const raw = loadSaved<LessonPlan[]>(STORAGE_KEY_SAVED_LESSONS, [DEMO_LESSON]);
+    return Array.isArray(raw) && raw.length > 0 ? raw.map(hydrateLesson) : [DEMO_LESSON];
+  });
+  const [biblicalLibrary, setBiblicalLibrary] = useState<BiblicalEntry[]>(() => {
+    const raw = loadSaved<BiblicalEntry[]>(STORAGE_KEY_BIBLICAL, DEMO_BIBLICAL_LIBRARY);
+    return Array.isArray(raw) && raw.length > 0 ? raw : DEMO_BIBLICAL_LIBRARY;
+  });
+  const [doctrinalSources, setDoctrinalSources] = useState<DoctrinalSource[]>(() => {
+    const raw = loadSaved<DoctrinalSource[]>(
+      STORAGE_KEY_DOCTRINAL_SOURCES,
+      DEMO_DOCTRINAL_SOURCES
+    );
+    return Array.isArray(raw) ? raw : DEMO_DOCTRINAL_SOURCES;
+  });
+
+  const [lessonSubView, setLessonSubView] = useState<'konspekt' | 'zgodnosc'>('konspekt');
+  const [presentationOpen, setPresentationOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
+  const [noAiNoticeDismissed, setNoAiNoticeDismissed] = useState<boolean>(() =>
+    loadSaved<boolean>(STORAGE_KEY_NO_AI_NOTICE_DISMISSED, false)
+  );
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generationSuccess, setGenerationSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
+    } catch {
+      // brak dostępu do localStorage
+    }
+  }, [settings]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY_LESSON, JSON.stringify(lesson));
+    } catch {
+      // brak dostępu do localStorage
+    }
+  }, [lesson]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY_PROFILES, JSON.stringify(classProfiles));
+    } catch {
+      // brak dostępu do localStorage
+    }
+  }, [classProfiles]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY_SAVED_LESSONS, JSON.stringify(savedLessons));
+    } catch {
+      // brak dostępu do localStorage
+    }
+  }, [savedLessons]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY_BIBLICAL, JSON.stringify(biblicalLibrary));
+    } catch {
+      // brak dostępu do localStorage
+    }
+  }, [biblicalLibrary]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY_DOCTRINAL_SOURCES,
+        JSON.stringify(doctrinalSources)
+      );
+    } catch {
+      // brak dostępu do localStorage
+    }
+  }, [doctrinalSources]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(resolveApiUrl('/api/ai-status'))
+      .then((res) => (res.ok ? res.json() : { available: false }))
+      .then((data: { available?: boolean }) => {
+        if (active) setAiAvailable(Boolean(data.available));
+      })
+      .catch(() => {
+        if (active) setAiAvailable(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleDismissNoAiNotice = () => {
+    setNoAiNoticeDismissed(true);
+    try {
+      window.localStorage.setItem(STORAGE_KEY_NO_AI_NOTICE_DISMISSED, JSON.stringify(true));
+    } catch {
+      // brak dostępu do localStorage
+    }
+  };
+
+  const navigate = (tab: AppTab) => {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectGrade = (grade: GradeLevel) => {
+    const profile = classProfiles[grade];
+    if (profile) {
+      setSettings((prev) => ({
+        ...prev,
+        grade,
+        curriculumChoice: profile.curriculumChoice,
+        programName: profile.programName,
+        textbookTitleAndNumber: profile.textbookTitleAndNumber,
+        curriculumExcerpt: profile.curriculumExcerpt,
+        dioceseNotes: profile.dioceseNotes,
+      }));
+    } else {
+      setSettings((prev) => ({ ...prev, grade }));
+    }
+  };
+
+  const handleSaveClassProfile = (grade: GradeLevel) => {
+    setClassProfiles((prev) => ({
+      ...prev,
+      [grade]: {
+        curriculumChoice: settings.curriculumChoice,
+        programName: settings.programName,
+        textbookTitleAndNumber: settings.textbookTitleAndNumber,
+        curriculumExcerpt: settings.curriculumExcerpt,
+        dioceseNotes: settings.dioceseNotes,
+      },
+    }));
+  };
+
+  const saveLessonIntoLibrary = (target: LessonPlan) => {
+    const stamped: LessonPlan = { ...target, savedAt: new Date().toISOString() };
+    setSavedLessons((prev) => {
+      const idx = prev.findIndex((item) => item.id === stamped.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = stamped;
+        return next;
+      }
+      return [stamped, ...prev];
+    });
+  };
+
+  const handleDuplicateLesson = (target: LessonPlan) => {
+    const copy: LessonPlan = {
+      ...target,
+      id: `copy-${Date.now()}`,
+      title: `${target.title} (kopia)`,
+      savedAt: new Date().toISOString(),
+    };
+    setSavedLessons((prev) => [copy, ...prev]);
+  };
+
+  const handleLoadDemo = () => {
+    setSettings(DEMO_SETTINGS);
+    setLesson(DEMO_LESSON);
+    setGenerationError(null);
+    setGenerationSuccess(null);
+    navigate('konspekt');
+  };
+
+  const handleUpdateLesson = (next: LessonPlan) => {
+    setLesson((prev) => applyReviewInvalidationOnEdit(prev, next, doctrinalSources));
+  };
+
+  const handleAddSource = (source: DoctrinalSource) => {
+    setDoctrinalSources((prev) => [source, ...prev]);
+  };
+
+  const handleUpdateSource = (source: DoctrinalSource) => {
+    setDoctrinalSources((prev) => prev.map((item) => (item.id === source.id ? source : item)));
+  };
+
+  const handleDeleteSource = (id: string) => {
+    setDoctrinalSources((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleApplySettings = () => {
+    const resourceMaterials = [
+      ...settings.resources.filter((r) => r !== 'inne'),
+      ...(settings.resources.includes('inne') && settings.otherResources.trim()
+        ? [settings.otherResources.trim()]
+        : []),
+    ];
+
+    const updatedStages = rescaleStageMinutes(lesson.stages, settings.durationMinutes);
+    setLesson((prev) =>
+      applyReviewInvalidationOnEdit(
+        prev,
+        {
+          ...prev,
+          grade: settings.grade,
+          title: settings.topic.trim() || prev.title,
+          durationMinutes: settings.durationMinutes,
+          schoolYear: settings.schoolYear.trim() || DEFAULT_SCHOOL_YEAR,
+          lessonDate: settings.lessonDate,
+          individualTeaching: settings.individualTeaching,
+          biblicalReference: settings.biblicalReference.trim() || prev.biblicalReference,
+          biblicalQuotePasted: settings.pastedBiblicalText.trim() || prev.biblicalQuotePasted,
+          materials: resourceMaterials.length > 0 ? resourceMaterials : prev.materials,
+          teacherNotes: settings.teacherRemarks.trim()
+            ? settings.teacherRemarks
+            : prev.teacherNotes,
+          stages: updatedStages,
+          source: prev.source === 'demo' ? 'demo' : 'manual',
+        },
+        doctrinalSources
+      )
+    );
+    setGenerationError(null);
+    setGenerationSuccess(null);
+    setLessonSubView('konspekt');
+    navigate('konspekt');
+  };
+
+  const handleGenerateAI = async () => {
+    setGenerationError(null);
+    setGenerationSuccess(null);
+
+    if (settings.topic.trim().length < 3) {
+      setGenerationError('Wpisz temat lekcji (co najmniej 3 znaki), aby przygotować nową propozycję konspektu.');
+      return;
+    }
+
+    if (aiAvailable === false) {
+      setGenerationError(
+        'Aplikacja działa obecnie bez funkcji AI. Możesz korzystać z lekcji pokazowej i ręcznie edytować każdą część konspektu, quizów oraz karty pracy.'
+      );
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const response = await fetch(resolveApiUrl('/api/generate-lesson'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          grade: settings.grade,
+          topic: settings.topic,
+          durationMinutes: settings.durationMinutes,
+          lessonType: settings.lessonType,
+          workForm: settings.workForm,
+          individualTeaching: settings.individualTeaching,
+          difficulty: settings.difficulty,
+          resources: settings.resources,
+          otherResources: settings.otherResources,
+          teacherRemarks: settings.teacherRemarks,
+          programName: settings.programName,
+          textbookTitleAndNumber: settings.textbookTitleAndNumber,
+          dioceseNotes: settings.dioceseNotes,
+          curriculumChoice: settings.curriculumChoice,
+          curriculumExcerpt: settings.curriculumExcerpt,
+          biblicalReference: settings.biblicalReference,
+        }),
+      });
+
+      const data = (await response.json()) as {
+        lesson?: Record<string, unknown>;
+        error?: string;
+      };
+
+      if (!response.ok || !data.lesson) {
+        setGenerationError(
+          data.error ||
+            'Nie udało się wygenerować konspektu. Możesz skorzystać z lekcji pokazowej i ręcznie ją edytować.'
+        );
+        return;
+      }
+
+      const nextLesson = buildLessonFromAiPayload(data.lesson, settings);
+      setLesson(nextLesson);
+      saveLessonIntoLibrary(nextLesson);
+      setGenerationSuccess('Przygotowano nową propozycję konspektu. Sprawdź treść przed lekcją.');
+      navigate('konspekt');
+    } catch {
+      setGenerationError(
+        'Brak połączenia z usługą serwera. Spróbuj ponownie lub skorzystaj z lekcji pokazowej.'
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleUseBiblicalEntry = (entry: BiblicalEntry) => {
+    setLesson((prev) =>
+      applyReviewInvalidationOnEdit(
+        prev,
+        {
+          ...prev,
+          biblicalReference: entry.reference,
+          biblicalQuotePasted: entry.quotePasted || prev.biblicalQuotePasted,
+          biblicalParaphrase: entry.paraphrase || prev.biblicalParaphrase,
+          churchTeachingNote: entry.commentary || prev.churchTeachingNote,
+          discussionQuestions:
+            entry.guidingQuestions.length > 0
+              ? entry.guidingQuestions
+              : prev.discussionQuestions,
+        },
+        doctrinalSources
+      )
+    );
+    setSettings((prev) => ({
+      ...prev,
+      biblicalReference: entry.reference,
+      pastedBiblicalText: entry.quotePasted || prev.pastedBiblicalText,
+    }));
+    setLessonSubView('konspekt');
+    navigate('konspekt');
+  };
+
+  const handleClearForm = () => {
+    setSettings(createEmptySettings());
+    setGenerationError(null);
+    setGenerationSuccess(null);
+  };
+
+  const handleClearFormAndReset = () => {
+    setSettings(createEmptySettings());
+    setGenerationError(null);
+    setGenerationSuccess(null);
+    navigate('ustawienia');
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--color-canvas)] text-[var(--color-ink)]">
+      <a
+        href="#glowna-tresc"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[var(--color-accent)] focus:text-white"
+      >
+        Przejdź do głównej treści
+      </a>
+
+      {/* Trzystrefowy górny pasek nawigacji */}
+      <header className="no-print border-b border-[var(--color-border-hairline)] bg-[var(--color-surface)]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+          <button
+            type="button"
+            onClick={() => navigate('start')}
+            className="font-serif text-lg sm:text-xl font-semibold tracking-tight text-[var(--color-ink)] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Katecheza w szkole
+          </button>
+
+          <nav
+            aria-label="Nawigacja główna"
+            className="hidden md:flex items-center gap-6 text-sm font-medium"
+          >
+            {NAV_ITEMS.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigate(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'border-[var(--color-accent)] text-[var(--color-ink)] font-semibold'
+                      : 'border-transparent text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:border-[var(--color-border-hairline)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <button
+            type="button"
+            onClick={() => setPresentationOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--color-accent)] text-white text-sm font-semibold hover:bg-[var(--color-accent-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+          >
+            <Presentation className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Pokaż uczniom</span>
+          </button>
+        </div>
+
+        {/* Kompaktowa nawigacja mobilna */}
+        <nav
+          aria-label="Nawigacja mobilna"
+          className="md:hidden border-t border-[var(--color-border-hairline)] bg-[var(--color-surface)] px-2 py-1.5 flex items-center justify-around gap-1 overflow-x-auto"
+        >
+          {NAV_ITEMS.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(item.id)}
+                aria-current={active ? 'page' : undefined}
+                className={`px-2.5 py-2 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer min-h-[38px] ${
+                  active
+                    ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)] font-semibold'
+                    : 'text-[var(--color-ink-muted)]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      <main
+        id="glowna-tresc"
+        className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-10"
+      >
+        {aiAvailable === false && !noAiNoticeDismissed && (
+          <div
+            role="note"
+            className="no-print mb-6 rounded-xl border border-[var(--color-border-hairline)] bg-[var(--color-surface)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3">
+              <Info
+                className="w-5 h-5 text-[var(--color-accent)] shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1 text-sm leading-relaxed">
+                <p className="font-semibold text-[var(--color-ink)]">
+                  Aplikacja działa w trybie bez funkcji AI
+                </p>
+                <p className="text-[var(--color-ink-muted)]">
+                  Nie wykryto serwera z kluczem AI (np. przy uruchomieniu statycznym na GitHub Pages). Wszystkie główne funkcje — lekcja pokazowa, ręczne tworzenie i edycja konspektu, tryb prezentacji, quizy, wydruk A4, „Moje materiały” oraz kontrola zgodności — działają w pełni lokalnie w przeglądarce.
+                </p>
+                <p className="text-xs text-[var(--color-ink-muted)]">
+                  Ze względów bezpieczeństwa aplikacja nie zawiera pola na klucze API w przeglądarce; generator AI wymaga połączenia z własnym serwerem proxy (szczegóły w README.md).
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleDismissNoAiNotice}
+              className="px-4 py-2 rounded-lg border border-[var(--color-border-hairline)] bg-[var(--color-surface-subtle)] text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-accent-soft)] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+            >
+              Rozumiem, pracuj bez AI
+            </button>
+          </div>
+        )}
+
+        {activeTab === 'start' && (
+          <HomeView
+            activeLesson={lesson}
+            savedCount={savedLessons.length}
+            onGoToSettings={() => navigate('ustawienia')}
+            onOpenLessonPlan={() => navigate('konspekt')}
+            onOpenQuiz={() => navigate('quizy')}
+            onOpenMaterials={() => navigate('materialy')}
+            onLoadDemo={handleLoadDemo}
+            onStartPresentation={() => setPresentationOpen(true)}
+            onOpenGuide={() => setGuideOpen(true)}
+          />
+        )}
+
+        {activeTab === 'ustawienia' && (
+          <LessonSettingsForm
+            settings={settings}
+            classProfiles={classProfiles}
+            aiAvailable={aiAvailable}
+            isGenerating={isGenerating}
+            generationError={generationError}
+            generationSuccess={generationSuccess}
+            onChange={setSettings}
+            onSelectGrade={handleSelectGrade}
+            onSaveClassProfile={handleSaveClassProfile}
+            onApplySettings={handleApplySettings}
+            onGenerateAI={handleGenerateAI}
+            onLoadDemo={handleLoadDemo}
+            onClearForm={handleClearForm}
+          />
+        )}
+
+        {activeTab === 'konspekt' && (
+          <LessonPlanView
+            lesson={lesson}
+            settings={settings}
+            sources={doctrinalSources}
+            initialSubView={lessonSubView}
+            onChangeSubView={setLessonSubView}
+            onUpdateLesson={handleUpdateLesson}
+            onAddSource={handleAddSource}
+            onUpdateSource={handleUpdateSource}
+            onDeleteSource={handleDeleteSource}
+            onSaveToMaterials={() => saveLessonIntoLibrary(lesson)}
+            onDuplicateCurrent={() => handleDuplicateLesson(lesson)}
+            onClearFormAndReset={handleClearFormAndReset}
+            onStartPresentation={() => setPresentationOpen(true)}
+            onGoToSettings={() => navigate('ustawienia')}
+          />
+        )}
+
+        {activeTab === 'quizy' && (
+          <ActivitiesView
+            lesson={lesson}
+            onStartPresentation={() => setPresentationOpen(true)}
+          />
+        )}
+
+        {activeTab === 'materialy' && (
+          <MaterialsView
+            activeLesson={lesson}
+            settings={settings}
+            savedLessons={savedLessons}
+            biblicalLibrary={biblicalLibrary}
+            onSaveCurrentLesson={() => saveLessonIntoLibrary(lesson)}
+            onOpenLesson={(target) => {
+              setLesson(hydrateLesson(target));
+              navigate('konspekt');
+            }}
+            onPresentLesson={(target) => {
+              setLesson(hydrateLesson(target));
+              setPresentationOpen(true);
+            }}
+            onDuplicateLesson={handleDuplicateLesson}
+            onDeleteLesson={(id) =>
+              setSavedLessons((prev) => prev.filter((item) => item.id !== id))
+            }
+            onImportLesson={(imported) => {
+              const hydrated = hydrateLesson(imported);
+              setSavedLessons((prev) => [hydrated, ...prev]);
+              setLesson(hydrated);
+            }}
+            onSaveBiblicalEntry={(entry) =>
+              setBiblicalLibrary((prev) => [entry, ...prev])
+            }
+            onDeleteBiblicalEntry={(id) =>
+              setBiblicalLibrary((prev) => prev.filter((e) => e.id !== id))
+            }
+            onUseBiblicalEntryInLesson={handleUseBiblicalEntry}
+          />
+        )}
+      </main>
+
+      <footer className="no-print border-t border-[var(--color-border-hairline)] bg-[var(--color-surface)] mt-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[var(--color-ink-muted)]">
+          <div className="flex items-center gap-2">
+            <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              Katecheza w szkole – asystent katechety · {VERIFY_LESSON_TEXT}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setGuideOpen(true)}
+            className="text-left sm:text-right font-medium text-[var(--color-accent)] hover:underline cursor-pointer whitespace-nowrap"
+          >
+            Instrukcja obsługi i prywatność
+          </button>
+        </div>
+      </footer>
+
+      {presentationOpen && (
+        <PresentationMode
+          lesson={lesson}
+          onExit={() => setPresentationOpen(false)}
+          onOpenReview={() => {
+            setPresentationOpen(false);
+            setLessonSubView('zgodnosc');
+            navigate('konspekt');
+          }}
+        />
+      )}
+
+      {guideOpen && (
+        <GuideModal
+          aiAvailable={aiAvailable}
+          onClose={() => setGuideOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
