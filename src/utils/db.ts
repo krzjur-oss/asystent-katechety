@@ -17,6 +17,7 @@ export const APP_LOCAL_STORAGE_KEYS = [
   'katecheza_szkola_doctrinal_sources_v1',
   'katecheza_szkola_no_ai_notice_dismissed_v1',
   'katecheza_szkola_teacher_library_v1',
+  'katecheza_szkola_last_seen_version_v1',
 ] as const;
 
 export const APP_IDB_KEYS = [
@@ -28,6 +29,7 @@ export const APP_IDB_KEYS = [
   'doctrinalSources',
   'noAiNoticeDismissed',
   'teacherLibrary',
+  'lastSeenVersion',
 ] as const;
 
 let dbPromise: Promise<IDBDatabase> | null = null;

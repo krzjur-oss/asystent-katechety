@@ -33,8 +33,11 @@ import { ActivitiesView } from './components/ActivitiesView';
 import { MaterialsView } from './components/MaterialsView';
 import { PresentationMode } from './components/PresentationMode';
 import { GuideModal } from './components/GuideModal';
+import { VersionModal } from './components/VersionModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { APP_VERSION, hasBeenUpdatedSince } from './data/appVersion';
+import { useAppUpdate } from './hooks/useAppUpdate';
 
 type AppTab = 'start' | 'ustawienia' | 'konspekt' | 'quizy' | 'materialy';
 
@@ -46,6 +49,7 @@ const STORAGE_KEY_BIBLICAL = 'katecheza_szkola_biblical_lib_v1';
 const STORAGE_KEY_DOCTRINAL_SOURCES = 'katecheza_szkola_doctrinal_sources_v1';
 const STORAGE_KEY_NO_AI_NOTICE_DISMISSED = 'katecheza_szkola_no_ai_notice_dismissed_v1';
 const STORAGE_KEY_TEACHER_LIBRARY = 'katecheza_szkola_teacher_library_v1';
+const STORAGE_KEY_LAST_SEEN_VERSION = 'katecheza_szkola_last_seen_version_v1';
 
 function resolveApiUrl(pathname: string): string {
   const rawBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
@@ -405,6 +409,10 @@ export default function App() {
   const [lessonSubView, setLessonSubView] = useState<'konspekt' | 'zgodnosc'>('konspekt');
   const [presentationOpen, setPresentationOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [updatedFromVersion, setUpdatedFromVersion] = useState<string | null>(null);
+  const [versionModalHighlightFrom, setVersionModalHighlightFrom] = useState<string | null>(null);
+  const appUpdate = useAppUpdate();
 
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null);
   const [noAiNoticeDismissed, setNoAiNoticeDismissed] = useState<boolean>(() =>
@@ -439,6 +447,7 @@ export default function App() {
         dbSources,
         dbDismissed,
         dbTeacherLib,
+        dbLastSeenVersion,
       ] = await Promise.all([
         dbGetWithMigration<Partial<LessonSettings>>(
           'settings',
@@ -480,6 +489,11 @@ export default function App() {
           STORAGE_KEY_TEACHER_LIBRARY,
           createDemoTeacherLibrary()
         ),
+        dbGetWithMigration<string>(
+          'lastSeenVersion',
+          STORAGE_KEY_LAST_SEEN_VERSION,
+          ''
+        ),
       ]);
 
       if (!active) return;
@@ -502,6 +516,13 @@ export default function App() {
       setNoAiNoticeDismissed(Boolean(dbDismissed));
       if (dbTeacherLib && typeof dbTeacherLib === 'object' && Array.isArray(dbTeacherLib.lessons)) {
         setTeacherLibrary(dbTeacherLib);
+      }
+      const normalizedSeen =
+        typeof dbLastSeenVersion === 'string' ? dbLastSeenVersion.trim() : '';
+      if (!normalizedSeen) {
+        persistSetting('lastSeenVersion', STORAGE_KEY_LAST_SEEN_VERSION, APP_VERSION);
+      } else if (hasBeenUpdatedSince(normalizedSeen, APP_VERSION)) {
+        setUpdatedFromVersion(normalizedSeen);
       }
       dbHydratedRef.current = true;
     })();
@@ -567,6 +588,23 @@ export default function App() {
   const handleDismissNoAiNotice = () => {
     setNoAiNoticeDismissed(true);
     persistSetting('noAiNoticeDismissed', STORAGE_KEY_NO_AI_NOTICE_DISMISSED, true);
+  };
+
+  const handleAcknowledgeUpdatedVersion = () => {
+    setUpdatedFromVersion(null);
+    persistSetting('lastSeenVersion', STORAGE_KEY_LAST_SEEN_VERSION, APP_VERSION);
+  };
+
+  const handleOpenChangelogFromBanner = () => {
+    setVersionModalHighlightFrom(updatedFromVersion);
+    setUpdatedFromVersion(null);
+    persistSetting('lastSeenVersion', STORAGE_KEY_LAST_SEEN_VERSION, APP_VERSION);
+    setVersionModalOpen(true);
+  };
+
+  const handleOpenVersionModal = () => {
+    setVersionModalHighlightFrom(null);
+    setVersionModalOpen(true);
   };
 
   const navigate = (tab: AppTab) => {
@@ -897,6 +935,82 @@ export default function App() {
         id="glowna-tresc"
         className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-10"
       >
+        {appUpdate.updateAvailable && !appUpdate.updateDismissed && (
+          <div
+            role="status"
+            className="no-print mb-6 rounded-xl border border-[var(--color-sage-border)] bg-[var(--color-sage-bg)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3">
+              <Info
+                className="w-5 h-5 text-[var(--color-sage-ink)] shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1 text-sm leading-relaxed">
+                <p className="font-semibold text-[var(--color-sage-ink)]">
+                  Dostępna jest nowa wersja aplikacji
+                </p>
+                <p className="text-[var(--color-ink)]">
+                  Odśwież stronę, aby wczytać aktualizację. Zapisane lokalnie konspekty i biblioteka materiałów pozostaną nienaruszone.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={appUpdate.applyUpdate}
+                className="px-4 py-2 rounded-lg bg-[var(--color-accent)] text-white text-sm font-semibold hover:bg-[var(--color-accent-hover)] transition-colors whitespace-nowrap cursor-pointer min-h-[40px]"
+              >
+                Odśwież teraz
+              </button>
+              <button
+                type="button"
+                onClick={appUpdate.dismissUpdateBanner}
+                className="px-4 py-2 rounded-lg border border-[var(--color-border-hairline)] bg-[var(--color-surface)] text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] transition-colors whitespace-nowrap cursor-pointer min-h-[40px]"
+              >
+                Później
+              </button>
+            </div>
+          </div>
+        )}
+
+        {updatedFromVersion && (
+          <div
+            role="status"
+            className="no-print mb-6 rounded-xl border border-[var(--color-border-hairline)] bg-[var(--color-surface)] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="flex items-start gap-3">
+              <Info
+                className="w-5 h-5 text-[var(--color-accent)] shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1 text-sm leading-relaxed">
+                <p className="font-semibold text-[var(--color-ink)]">
+                  Aplikacja została zaktualizowana z wersji {updatedFromVersion} do {APP_VERSION}
+                </p>
+                <p className="text-[var(--color-ink-muted)]">
+                  Możesz sprawdzić listę zmian i nowości w oknie historii wersji.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleOpenChangelogFromBanner}
+                className="px-4 py-2 rounded-lg bg-[var(--color-accent)] text-white text-sm font-semibold hover:bg-[var(--color-accent-hover)] transition-colors whitespace-nowrap cursor-pointer min-h-[40px]"
+              >
+                Zobacz zmiany
+              </button>
+              <button
+                type="button"
+                onClick={handleAcknowledgeUpdatedVersion}
+                className="px-4 py-2 rounded-lg border border-[var(--color-border-hairline)] bg-[var(--color-surface-subtle)] text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-accent-soft)] transition-colors whitespace-nowrap cursor-pointer min-h-[40px]"
+              >
+                Rozumiem
+              </button>
+            </div>
+          </div>
+        )}
+
         {aiAvailable === false && !noAiNoticeDismissed && (
           <div
             role="note"
@@ -1104,6 +1218,13 @@ export default function App() {
             <PWAInstallButton />
             <button
               type="button"
+              onClick={handleOpenVersionModal}
+              className="text-left sm:text-right font-medium text-[var(--color-ink-muted)] hover:text-[var(--color-accent)] hover:underline cursor-pointer whitespace-nowrap tabular-nums"
+            >
+              Wersja {APP_VERSION} · Zmiany
+            </button>
+            <button
+              type="button"
               onClick={() => setGuideOpen(true)}
               className="text-left sm:text-right font-medium text-[var(--color-accent)] hover:underline cursor-pointer whitespace-nowrap"
             >
@@ -1151,8 +1272,27 @@ export default function App() {
             setDoctrinalSources(DEMO_DOCTRINAL_SOURCES);
             setTeacherLibrary(createDemoTeacherLibrary());
             setNoAiNoticeDismissed(false);
+            setUpdatedFromVersion(null);
+            setVersionModalHighlightFrom(null);
+          }}
+          onOpenVersionModal={() => {
+            setGuideOpen(false);
+            handleOpenVersionModal();
           }}
           onClose={() => setGuideOpen(false)}
+        />
+      )}
+
+      {versionModalOpen && (
+        <VersionModal
+          highlightedSinceVersion={versionModalHighlightFrom}
+          updateAvailable={appUpdate.updateAvailable}
+          checkStatus={appUpdate.checkStatus}
+          checkMessage={appUpdate.checkMessage}
+          lastCheckedAt={appUpdate.lastCheckedAt}
+          onCheckForUpdate={appUpdate.checkForUpdate}
+          onApplyUpdate={appUpdate.applyUpdate}
+          onClose={() => setVersionModalOpen(false)}
         />
       )}
 

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Download, Trash2, X } from 'lucide-react';
 import { PII_DETECTOR_DISCLAIMER } from '../utils/privacyCheck';
+import { APP_VERSION } from '../data/appVersion';
 
 interface GuideModalProps {
   aiAvailable: boolean | null;
   onExportLibraryBackup: () => void;
   onClearAllLocalData: () => Promise<void>;
+  onOpenVersionModal?: () => void;
   onClose: () => void;
 }
 
@@ -13,6 +15,7 @@ export function GuideModal({
   aiAvailable,
   onExportLibraryBackup,
   onClearAllLocalData,
+  onOpenVersionModal,
   onClose,
 }: GuideModalProps) {
   const [activeTab, setActiveTab] = useState<'guide' | 'privacy'>('guide');
@@ -244,11 +247,23 @@ export function GuideModal({
           </div>
         )}
 
-        <div className="pt-2 border-t border-[var(--color-border-hairline)] flex justify-end">
+        <div className="pt-3 border-t border-[var(--color-border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-ink-muted)]">
+            <span className="tabular-nums">Wersja programu: {APP_VERSION}</span>
+            {onOpenVersionModal && (
+              <button
+                type="button"
+                onClick={onOpenVersionModal}
+                className="font-medium text-[var(--color-accent)] hover:underline cursor-pointer"
+              >
+                Zobacz historię zmian i aktualizacje
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[var(--color-accent)] text-white text-sm font-semibold hover:bg-[var(--color-accent-hover)] cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[var(--color-accent)] text-white text-sm font-semibold hover:bg-[var(--color-accent-hover)] cursor-pointer shrink-0"
           >
             Zamknij
           </button>

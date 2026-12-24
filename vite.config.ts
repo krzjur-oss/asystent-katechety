@@ -6,8 +6,18 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const pkg = JSON.parse(
+    fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')
+  ) as { version?: string };
+  const appVersion = pkg.version || '1.4.0';
+  const buildDate = new Date().toISOString().slice(0, 10);
+
   return {
     base: './',
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      __APP_BUILD_DATE__: JSON.stringify(buildDate),
+    },
     plugins: [
       react(),
       tailwindcss(),
