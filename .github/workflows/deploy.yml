@@ -35,7 +35,7 @@ jobs:
       - name: Zainstaluj zależności (frozen lockfile)
         run: bun install --frozen-lockfile
 
-      - name: Skanuj podatności zależności (polityka: blokuj high/critical)
+      - name: 'Skanuj podatności zależności (polityka: blokuj high/critical)'
         run: bun audit --audit-level=high
 
       - name: Sprawdź typy TypeScript
