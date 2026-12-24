@@ -32,8 +32,8 @@ jobs:
       - name: Sprawdź typy TypeScript
         run: npm run lint
 
-      - name: Uruchom testy modułu kontroli zgodności
-        run: node --test tests/doctrinalChecks.test.ts
+      - name: Uruchom testy modułów
+        run: node --test tests/doctrinalChecks.test.ts tests/libraryUtils.test.ts
 
       - name: Zbuduj wersję statyczną
         env:

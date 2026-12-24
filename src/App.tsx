@@ -23,6 +23,8 @@ import {
 import { applyReviewInvalidationOnEdit } from './utils/doctrinalChecks';
 import { dbGetWithMigration, dbSet } from './utils/db';
 import { rescaleStageMinutes } from './utils/lessonUtils';
+import { LibraryLessonItem, TeacherLibraryData } from './types/library';
+import { createDemoTeacherLibrary } from './utils/libraryUtils';
 import { HomeView } from './components/HomeView';
 import { LessonSettingsForm } from './components/LessonSettingsForm';
 import { LessonPlanView } from './components/LessonPlanView';
@@ -42,6 +44,7 @@ const STORAGE_KEY_SAVED_LESSONS = 'katecheza_szkola_saved_lessons_v1';
 const STORAGE_KEY_BIBLICAL = 'katecheza_szkola_biblical_lib_v1';
 const STORAGE_KEY_DOCTRINAL_SOURCES = 'katecheza_szkola_doctrinal_sources_v1';
 const STORAGE_KEY_NO_AI_NOTICE_DISMISSED = 'katecheza_szkola_no_ai_notice_dismissed_v1';
+const STORAGE_KEY_TEACHER_LIBRARY = 'katecheza_szkola_teacher_library_v1';
 
 function resolveApiUrl(pathname: string): string {
   const rawBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
@@ -377,6 +380,13 @@ export default function App() {
     );
     return Array.isArray(raw) ? raw : DEMO_DOCTRINAL_SOURCES;
   });
+  const [teacherLibrary, setTeacherLibrary] = useState<TeacherLibraryData>(() => {
+    const raw = loadSaved<TeacherLibraryData | null>(STORAGE_KEY_TEACHER_LIBRARY, null);
+    if (raw && typeof raw === 'object' && Array.isArray(raw.lessons)) {
+      return raw;
+    }
+    return createDemoTeacherLibrary();
+  });
 
   const [lessonSubView, setLessonSubView] = useState<'konspekt' | 'zgodnosc'>('konspekt');
   const [presentationOpen, setPresentationOpen] = useState(false);
@@ -414,6 +424,7 @@ export default function App() {
         dbBiblical,
         dbSources,
         dbDismissed,
+        dbTeacherLib,
       ] = await Promise.all([
         dbGetWithMigration<Partial<LessonSettings>>(
           'settings',
@@ -450,6 +461,11 @@ export default function App() {
           STORAGE_KEY_NO_AI_NOTICE_DISMISSED,
           false
         ),
+        dbGetWithMigration<TeacherLibraryData>(
+          'teacherLibrary',
+          STORAGE_KEY_TEACHER_LIBRARY,
+          createDemoTeacherLibrary()
+        ),
       ]);
 
       if (!active) return;
@@ -470,6 +486,9 @@ export default function App() {
         Array.isArray(dbSources) ? dbSources : DEMO_DOCTRINAL_SOURCES
       );
       setNoAiNoticeDismissed(Boolean(dbDismissed));
+      if (dbTeacherLib && typeof dbTeacherLib === 'object' && Array.isArray(dbTeacherLib.lessons)) {
+        setTeacherLibrary(dbTeacherLib);
+      }
       dbHydratedRef.current = true;
     })();
     return () => {
@@ -510,6 +529,11 @@ export default function App() {
       doctrinalSources
     );
   }, [doctrinalSources]);
+
+  useEffect(() => {
+    if (!dbHydratedRef.current) return;
+    persistSetting('teacherLibrary', STORAGE_KEY_TEACHER_LIBRARY, teacherLibrary);
+  }, [teacherLibrary]);
 
   useEffect(() => {
     let active = true;
@@ -939,6 +963,72 @@ export default function App() {
             settings={settings}
             savedLessons={savedLessons}
             biblicalLibrary={biblicalLibrary}
+            teacherLibrary={teacherLibrary}
+            aiAvailable={aiAvailable}
+            onChangeTeacherLibrary={setTeacherLibrary}
+            onGenerateAiLessonDraft={async (topic, grade, durationMinutes) => {
+              if (aiAvailable !== true) return null;
+              try {
+                const res = await fetch(resolveApiUrl('/api/generate-lesson'), {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    grade,
+                    topic,
+                    durationMinutes,
+                    lessonType: 'wprowadzajaca',
+                    workForm: 'cala_klasa',
+                    individualTeaching: false,
+                    difficulty: 'podstawowy',
+                    resources: ['Pismo Święte', 'kartki'],
+                    otherResources: '',
+                    teacherRemarks: '',
+                    programName: '',
+                    textbookTitleAndNumber: '',
+                    dioceseNotes: '',
+                    curriculumChoice: 'nie_wiem',
+                    curriculumExcerpt: '',
+                    biblicalReference: '',
+                  }),
+                });
+                if (!res.ok) return null;
+                const data = (await res.json()) as { lesson?: Record<string, unknown> };
+                if (!data.lesson) return null;
+                const l = data.lesson;
+                const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+                const arr = (v: unknown) =>
+                  Array.isArray(v)
+                    ? v.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+                    : [];
+                const rawStages = Array.isArray(l.stages) ? l.stages : [];
+                return {
+                  title: str(l.title) || topic,
+                  topic,
+                  mainGoal: str(l.mainGoal),
+                  specificGoals: arr(l.specificGoals),
+                  methods: str(l.methodsAndForms),
+                  resources: arr(l.materials),
+                  biblicalParaphrase: str(l.biblicalParaphrase),
+                  sourcesText: str(l.biblicalReference)
+                    ? `${str(l.biblicalReference)} (parafraza AI — sprawdź przed lekcją)`
+                    : '',
+                  summaryQuestions: arr(l.checkQuestions),
+                  parts: rawStages.map((s, idx) => {
+                    const obj = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
+                    return {
+                      id: `ai-lib-p-${Date.now()}-${idx}`,
+                      title: str(obj.label) || `Część ${idx + 1}`,
+                      durationMinutes: Math.max(1, Math.round(Number(obj.durationMinutes) || 5)),
+                      description: str(obj.teacherAction),
+                      note: str(obj.studentPrompt),
+                    };
+                  }),
+                  status: 'wersja_robocza' as const,
+                } satisfies Partial<LibraryLessonItem>;
+              } catch {
+                return null;
+              }
+            }}
             onSaveCurrentLesson={() => saveLessonIntoLibrary(lesson)}
             onOpenLesson={(target) => {
               setLesson(hydrateLesson(target));

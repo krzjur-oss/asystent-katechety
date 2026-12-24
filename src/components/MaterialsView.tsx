@@ -18,16 +18,29 @@ import {
   LessonSettings,
 } from '../types/lesson';
 import {
+  LibraryLessonItem,
+  TeacherLibraryData,
+} from '../types/library';
+import {
   formatLessonAsText,
   sanitizeFilename,
   triggerFileDownload,
 } from '../utils/lessonUtils';
+import { LibraryHubView } from './library/LibraryHubView';
 
 interface MaterialsViewProps {
   activeLesson: LessonPlan;
   settings: LessonSettings;
   savedLessons: LessonPlan[];
   biblicalLibrary: BiblicalEntry[];
+  teacherLibrary: TeacherLibraryData;
+  aiAvailable: boolean | null;
+  onChangeTeacherLibrary: (next: TeacherLibraryData) => void;
+  onGenerateAiLessonDraft?: (
+    topic: string,
+    grade: GradeLevel,
+    durationMinutes: number
+  ) => Promise<Partial<LibraryLessonItem> | null>;
   onSaveCurrentLesson: () => void;
   onOpenLesson: (lesson: LessonPlan) => void;
   onPresentLesson: (lesson: LessonPlan) => void;
@@ -39,13 +52,17 @@ interface MaterialsViewProps {
   onUseBiblicalEntryInLesson: (entry: BiblicalEntry) => void;
 }
 
-type MaterialsSubTab = 'konspekty' | 'biblia';
+type MaterialsSubTab = 'biblioteka' | 'konspekty' | 'biblia';
 
 export function MaterialsView({
   activeLesson,
   settings,
   savedLessons,
   biblicalLibrary,
+  teacherLibrary,
+  aiAvailable,
+  onChangeTeacherLibrary,
+  onGenerateAiLessonDraft,
   onSaveCurrentLesson,
   onOpenLesson,
   onPresentLesson,
@@ -56,7 +73,7 @@ export function MaterialsView({
   onDeleteBiblicalEntry,
   onUseBiblicalEntryInLesson,
 }: MaterialsViewProps) {
-  const [subTab, setSubTab] = useState<MaterialsSubTab>('konspekty');
+  const [subTab, setSubTab] = useState<MaterialsSubTab>('biblioteka');
   const [gradeFilter, setGradeFilter] = useState<'ALL' | GradeLevel>('ALL');
   const [query, setQuery] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -166,65 +183,64 @@ export function MaterialsView({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--color-border-hairline)] pb-5">
         <div className="space-y-1.5">
           <h1 className="font-serif text-3xl font-semibold text-[var(--color-ink)]">
-            Moje materiały
+            Biblioteka materiałów
           </h1>
           <p className="text-sm text-[var(--color-ink-muted)] max-w-[65ch]">
-            Zapisuj, wyszukuj i porządkuj własne konspekty według klas oraz gromadź sprawdzone materiały biblijne z wyraźnym rozróżnieniem cytatu, parafrazy i komentarza.
+            Dodawaj, edytuj, wyszukuj, kopiuj, łącz i drukuj własne konspekty lekcji, ćwiczenia, quizy i karty pracy — oraz zachowuj wcześniejsze zapisane konspekty i bibliotekę biblijną.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              onSaveCurrentLesson();
-              setFeedback(`Zapisano aktualną lekcję „${activeLesson.title}” w Moich materiałach.`);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--color-accent)] text-white text-sm font-semibold hover:bg-[var(--color-accent-hover)] transition-colors cursor-pointer min-h-[44px] whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Zapisz bieżący konspekt</span>
-          </button>
+        {subTab === 'konspekty' && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                onSaveCurrentLesson();
+                setFeedback(`Zapisano aktualną lekcję „${activeLesson.title}” w Moich materiałach.`);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--color-accent)] text-white text-sm font-semibold hover:bg-[var(--color-accent-hover)] transition-colors cursor-pointer min-h-[44px] whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Zapisz bieżący konspekt</span>
+            </button>
 
-          <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[var(--color-border-hairline)] bg-[var(--color-surface)] text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer min-h-[44px] whitespace-nowrap">
-            <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Importuj JSON</span>
-            <input
-              type="file"
-              accept=".json,application/json"
-              onChange={handleImportFile}
-              className="sr-only"
-            />
-          </label>
-        </div>
+            <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[var(--color-border-hairline)] bg-[var(--color-surface)] text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer min-h-[44px] whitespace-nowrap">
+              <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>Importuj JSON</span>
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleImportFile}
+                className="sr-only"
+              />
+            </label>
+          </div>
+        )}
       </div>
 
-      {/* Informacja o zapisie lokalnym */}
-      <div className="rounded-lg border border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] px-4 py-3 text-xs leading-relaxed text-[var(--color-amber-ink)]">
-        Materiały zapisywane są lokalnie w pamięci tej przeglądarki (localStorage). Zapis ten może nie być widoczny na innym urządzeniu i może zostać usunięty po wyczyszczeniu danych przeglądarki. Warto eksportować ważne scenariusze do pliku JSON lub TXT jako kopię zapasową.
-      </div>
-
-      {feedback && (
-        <div
-          role="status"
-          className="rounded-lg border border-[var(--color-sage-border)] bg-[var(--color-sage-bg)] px-4 py-3 text-sm text-[var(--color-sage-ink)] flex items-center justify-between gap-4"
-        >
-          <span>{feedback}</span>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-xs font-semibold underline cursor-pointer shrink-0"
-          >
-            Ukryj
-          </button>
-        </div>
-      )}
-
-      {/* Podzakładki: Konspekty / Biblioteka biblijna */}
+      {/* Podzakładki: Biblioteka materiałów / Zapisane konspekty / Biblioteka biblijna */}
       <div
-        className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--color-surface-subtle)] border border-[var(--color-border-hairline)]"
+        className="no-print flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--color-surface-subtle)] border border-[var(--color-border-hairline)] w-fit"
         role="tablist"
       >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'biblioteka'}
+          onClick={() => setSubTab('biblioteka')}
+          className={`px-4 py-2 rounded-lg text-sm font-medium min-h-[40px] cursor-pointer whitespace-nowrap ${
+            subTab === 'biblioteka'
+              ? 'bg-[var(--color-surface)] text-[var(--color-ink)] shadow-sm font-semibold'
+              : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]'
+          }`}
+        >
+          Biblioteka materiałów (
+          {teacherLibrary.lessons.length +
+            teacherLibrary.exercises.length +
+            teacherLibrary.quizzes.length +
+            teacherLibrary.worksheets.length}
+          )
+        </button>
         <button
           type="button"
           role="tab"
@@ -249,9 +265,40 @@ export function MaterialsView({
               : 'text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]'
           }`}
         >
-          Biblioteka materiałów biblijnych ({biblicalLibrary.length})
+          Biblioteka biblijna ({biblicalLibrary.length})
         </button>
       </div>
+
+      {subTab === 'biblioteka' && (
+        <LibraryHubView
+          library={teacherLibrary}
+          aiAvailable={aiAvailable}
+          onChangeLibrary={onChangeTeacherLibrary}
+          onGenerateAiLessonDraft={onGenerateAiLessonDraft}
+        />
+      )}
+
+      {subTab !== 'biblioteka' && (
+        <div className="rounded-lg border border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] px-4 py-3 text-xs leading-relaxed text-[var(--color-amber-ink)]">
+          Materiały zapisywane są lokalnie na tym urządzeniu (baza IndexedDB w przeglądarce z awaryjnym zapisem w localStorage). Zapis może nie być dostępny na innym urządzeniu i może zostać utracony po usunięciu danych przeglądarki.
+        </div>
+      )}
+
+      {subTab !== 'biblioteka' && feedback && (
+        <div
+          role="status"
+          className="rounded-lg border border-[var(--color-sage-border)] bg-[var(--color-sage-bg)] px-4 py-3 text-sm text-[var(--color-sage-ink)] flex items-center justify-between gap-4"
+        >
+          <span>{feedback}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-xs font-semibold underline cursor-pointer shrink-0"
+          >
+            Ukryj
+          </button>
+        </div>
+      )}
 
       {subTab === 'konspekty' && (
         <div className="space-y-5">
