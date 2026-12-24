@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Katecheza w szkole">
+  <rect width="512" height="512" rx="112" fill="#2c4a52" />
+  <g fill="none" stroke="#faf7f2" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M256 176c-32-24-76-32-122-24v196c46-8 90 0 122 24 32-24 76-32 122-24V152c-46-8-90 0-122 24Z" fill="#faf7f2" fill-opacity="0.12" />
+    <path d="M256 176v196" />
+    <path d="M256 96v52" stroke="#d9a441" stroke-width="20" />
+    <path d="M234 118h44" stroke="#d9a441" stroke-width="20" />
+    <path d="M172 222c18-3 36-1 52 5" stroke-opacity="0.85" stroke-width="14" />
+    <path d="M172 266c18-3 36-1 52 5" stroke-opacity="0.85" stroke-width="14" />
+    <path d="M288 227c16-6 34-8 52-5" stroke-opacity="0.85" stroke-width="14" />
+    <path d="M288 271c16-6 34-8 52-5" stroke-opacity="0.85" stroke-width="14" />
+  </g>
+</svg>

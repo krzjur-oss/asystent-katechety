@@ -64,6 +64,12 @@ Ze względów bezpieczeństwa aplikacja celowo nie zawiera pola do wpisywania kl
 
 Aby włączyć automatyczną publikację z dołączonego workflow (`.github/workflows/deploy.yml`), w repozytorium na GitHubie przejdź do **Settings → Pages → Build and deployment → Source** i wybierz **GitHub Actions**.
 
+## Instalacja jako PWA, tryb offline i IndexedDB
+
+- Aplikację można zainstalować na komputerze lub urządzeniu mobilnym (przycisk **„Zainstaluj aplikację”** w stopce lub instrukcja dla iOS Safari).
+- Dzięki *service workerowi* (konfiguracja `vite-plugin-pwa`) po pierwszym otwarciu wszystkie lokalne funkcje (konspekt, prezentacja, quizy, wydruk, materiały, kontrola zgodności) działają **w trybie offline**. Generator AI wymaga internetu i backendu.
+- Dane są przechowywane lokalnie w bazie **IndexedDB** (`katecheza_szkola_db`) z automatyczną jednorazową migracją wcześniejszych zapisów z `localStorage`.
+
 ## Testy i budowa produkcyjna
 
 ```bash

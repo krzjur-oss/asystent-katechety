@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Info, Presentation } from 'lucide-react';
 import {
   DEFAULT_SCHOOL_YEAR,
@@ -21,6 +21,7 @@ import {
   createEmptyReviewChecklist,
 } from './types/lesson';
 import { applyReviewInvalidationOnEdit } from './utils/doctrinalChecks';
+import { dbGetWithMigration, dbSet } from './utils/db';
 import { rescaleStageMinutes } from './utils/lessonUtils';
 import { HomeView } from './components/HomeView';
 import { LessonSettingsForm } from './components/LessonSettingsForm';
@@ -29,6 +30,8 @@ import { ActivitiesView } from './components/ActivitiesView';
 import { MaterialsView } from './components/MaterialsView';
 import { PresentationMode } from './components/PresentationMode';
 import { GuideModal } from './components/GuideModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 type AppTab = 'start' | 'ustawienia' | 'konspekt' | 'quizy' | 'materialy';
 
@@ -386,56 +389,126 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generationSuccess, setGenerationSuccess] = useState<string | null>(null);
+  const dbHydratedRef = useRef(false);
+
+  const persistSetting = <T,>(dbKey: string, legacyKey: string, value: T) => {
+    void dbSet(dbKey, value).then((ok) => {
+      if (!ok) {
+        try {
+          window.localStorage.setItem(legacyKey, JSON.stringify(value));
+        } catch {
+          // brak dostępu do localStorage
+        }
+      }
+    });
+  };
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
-    } catch {
-      // brak dostępu do localStorage
-    }
+    let active = true;
+    (async () => {
+      const [
+        dbSettings,
+        dbLesson,
+        dbProfiles,
+        dbSavedLessons,
+        dbBiblical,
+        dbSources,
+        dbDismissed,
+      ] = await Promise.all([
+        dbGetWithMigration<Partial<LessonSettings>>(
+          'settings',
+          STORAGE_KEY_SETTINGS,
+          DEMO_SETTINGS
+        ),
+        dbGetWithMigration<Partial<LessonPlan>>(
+          'lesson',
+          STORAGE_KEY_LESSON,
+          DEMO_LESSON
+        ),
+        dbGetWithMigration<Partial<Record<GradeLevel, ClassCurriculumProfile>>>(
+          'classProfiles',
+          STORAGE_KEY_PROFILES,
+          {}
+        ),
+        dbGetWithMigration<LessonPlan[]>(
+          'savedLessons',
+          STORAGE_KEY_SAVED_LESSONS,
+          [DEMO_LESSON]
+        ),
+        dbGetWithMigration<BiblicalEntry[]>(
+          'biblicalLibrary',
+          STORAGE_KEY_BIBLICAL,
+          DEMO_BIBLICAL_LIBRARY
+        ),
+        dbGetWithMigration<DoctrinalSource[]>(
+          'doctrinalSources',
+          STORAGE_KEY_DOCTRINAL_SOURCES,
+          DEMO_DOCTRINAL_SOURCES
+        ),
+        dbGetWithMigration<boolean>(
+          'noAiNoticeDismissed',
+          STORAGE_KEY_NO_AI_NOTICE_DISMISSED,
+          false
+        ),
+      ]);
+
+      if (!active) return;
+      setSettings(hydrateSettings(dbSettings));
+      setLesson(hydrateLesson(dbLesson));
+      setClassProfiles(dbProfiles && typeof dbProfiles === 'object' ? dbProfiles : {});
+      setSavedLessons(
+        Array.isArray(dbSavedLessons) && dbSavedLessons.length > 0
+          ? dbSavedLessons.map(hydrateLesson)
+          : [DEMO_LESSON]
+      );
+      setBiblicalLibrary(
+        Array.isArray(dbBiblical) && dbBiblical.length > 0
+          ? dbBiblical
+          : DEMO_BIBLICAL_LIBRARY
+      );
+      setDoctrinalSources(
+        Array.isArray(dbSources) ? dbSources : DEMO_DOCTRINAL_SOURCES
+      );
+      setNoAiNoticeDismissed(Boolean(dbDismissed));
+      dbHydratedRef.current = true;
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!dbHydratedRef.current) return;
+    persistSetting('settings', STORAGE_KEY_SETTINGS, settings);
   }, [settings]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY_LESSON, JSON.stringify(lesson));
-    } catch {
-      // brak dostępu do localStorage
-    }
+    if (!dbHydratedRef.current) return;
+    persistSetting('lesson', STORAGE_KEY_LESSON, lesson);
   }, [lesson]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY_PROFILES, JSON.stringify(classProfiles));
-    } catch {
-      // brak dostępu do localStorage
-    }
+    if (!dbHydratedRef.current) return;
+    persistSetting('classProfiles', STORAGE_KEY_PROFILES, classProfiles);
   }, [classProfiles]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY_SAVED_LESSONS, JSON.stringify(savedLessons));
-    } catch {
-      // brak dostępu do localStorage
-    }
+    if (!dbHydratedRef.current) return;
+    persistSetting('savedLessons', STORAGE_KEY_SAVED_LESSONS, savedLessons);
   }, [savedLessons]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY_BIBLICAL, JSON.stringify(biblicalLibrary));
-    } catch {
-      // brak dostępu do localStorage
-    }
+    if (!dbHydratedRef.current) return;
+    persistSetting('biblicalLibrary', STORAGE_KEY_BIBLICAL, biblicalLibrary);
   }, [biblicalLibrary]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(
-        STORAGE_KEY_DOCTRINAL_SOURCES,
-        JSON.stringify(doctrinalSources)
-      );
-    } catch {
-      // brak dostępu do localStorage
-    }
+    if (!dbHydratedRef.current) return;
+    persistSetting(
+      'doctrinalSources',
+      STORAGE_KEY_DOCTRINAL_SOURCES,
+      doctrinalSources
+    );
   }, [doctrinalSources]);
 
   useEffect(() => {
@@ -455,11 +528,7 @@ export default function App() {
 
   const handleDismissNoAiNotice = () => {
     setNoAiNoticeDismissed(true);
-    try {
-      window.localStorage.setItem(STORAGE_KEY_NO_AI_NOTICE_DISMISSED, JSON.stringify(true));
-    } catch {
-      // brak dostępu do localStorage
-    }
+    persistSetting('noAiNoticeDismissed', STORAGE_KEY_NO_AI_NOTICE_DISMISSED, true);
   };
 
   const navigate = (tab: AppTab) => {
@@ -907,13 +976,16 @@ export default function App() {
               Katecheza w szkole – asystent katechety · {VERIFY_LESSON_TEXT}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setGuideOpen(true)}
-            className="text-left sm:text-right font-medium text-[var(--color-accent)] hover:underline cursor-pointer whitespace-nowrap"
-          >
-            Instrukcja obsługi i prywatność
-          </button>
+          <div className="flex flex-wrap items-center gap-4">
+            <PWAInstallButton />
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="text-left sm:text-right font-medium text-[var(--color-accent)] hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Instrukcja obsługi i prywatność
+            </button>
+          </div>
         </div>
       </footer>
 
@@ -935,6 +1007,8 @@ export default function App() {
           onClose={() => setGuideOpen(false)}
         />
       )}
+
+      <OfflineIndicator />
     </div>
   );
 }
