@@ -246,8 +246,8 @@ export const VERIFY_LESSON_TEXT =
 export const PRIVACY_AI_WARNING_TEXT =
   'Nie wpisuj danych osobowych uczniów ani poufnych informacji o ich rodzinach.';
 
-export const DEMO_IMAGE_HERO = '/src/assets/images/hero_katecheza_desk_1798105244655.jpg';
-export const DEMO_IMAGE_SAMARITAN = '/src/assets/images/parable_good_samaritan_1798105243076.jpg';
+export const DEMO_IMAGE_HERO = './src/assets/images/hero_katecheza_desk_1798105244655.jpg';
+export const DEMO_IMAGE_SAMARITAN = './src/assets/images/parable_good_samaritan_1798105243076.jpg';
 
 export type ContentTag =
   | 'tekst_zrodlowy'

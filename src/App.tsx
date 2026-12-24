@@ -78,6 +78,9 @@ function hydrateLesson(raw: Partial<LessonPlan>): LessonPlan {
     schoolYear: raw.schoolYear ?? DEFAULT_SCHOOL_YEAR,
     lessonDate: raw.lessonDate ?? '',
     individualTeaching: Boolean(raw.individualTeaching),
+    imageUrl: raw.imageUrl?.startsWith('/src/assets/')
+      ? `.${raw.imageUrl}`
+      : raw.imageUrl ?? DEMO_LESSON.imageUrl,
     biblicalQuotePasted: raw.biblicalQuotePasted ?? '',
     postLessonReflection: raw.postLessonReflection ?? '',
     adaptationChecklist: {

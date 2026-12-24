@@ -60,7 +60,9 @@ GitHub Pages udostępnia wyłącznie pliki statyczne (nie uruchamia serwera Node
 Ze względów bezpieczeństwa aplikacja celowo nie zawiera pola do wpisywania kluczy API w przeglądarce (na hostingu statycznym klucz przechowywany po stronie klienta byłby narażony na odczyt przez skrypty, a większość dostawców blokuje bezpośrednie zapytania z przeglądarki). Jeżeli chcesz włączyć generator AI także przy frontendzie na GitHub Pages:
 
 1. Uruchom backend (`server.ts`) na osobnym hostingu Node.js (np. Cloud Run, Render, Railway) i tam ustaw klucz w zmiennych środowiskowych (`GEMINI_API_KEY`, `MAGISTERIUM_API_KEY` lub `OPENAI_API_KEY`).
-2. Podczas budowy wersji statycznej ustaw zmienną `VITE_API_BASE_URL="https://adres-twojego-backendu"`.
+2. Podczas budowy wersji statycznej ustaw zmienną `VITE_API_BASE_URL="https://adres-twojego-backendu"` (np. w GitHub: **Settings → Secrets and variables → Actions → Variables**).
+
+Aby włączyć automatyczną publikację z dołączonego workflow (`.github/workflows/deploy.yml`), w repozytorium na GitHubie przejdź do **Settings → Pages → Build and deployment → Source** i wybierz **GitHub Actions**.
 
 ## Testy i budowa produkcyjna
 
