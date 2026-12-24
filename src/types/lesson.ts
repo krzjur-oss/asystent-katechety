@@ -183,6 +183,9 @@ export interface BiblicalEntry {
   commentary: string;
   guidingQuestions: string[];
   exerciseIdea: string;
+  translationOrEdition?: string;
+  authorOrTranslator?: string;
+  sourceNote?: string;
   updatedAt: string;
 }
 
@@ -244,7 +247,7 @@ export const VERIFY_LESSON_TEXT =
   'Materiał wymaga sprawdzenia przez katechetę przed wykorzystaniem na lekcji.';
 
 export const PRIVACY_AI_WARNING_TEXT =
-  'Nie wpisuj danych osobowych uczniów ani poufnych informacji o ich rodzinach.';
+  'Nie wpisuj danych pozwalających zidentyfikować ucznia ani informacji o jego zdrowiu, rodzinie, sytuacji osobistej czy przekonaniach. Treść wysłana do generatora AI opuszcza urządzenie i trafia do skonfigurowanego dostawcy.';
 
 export const DEMO_IMAGE_HERO = './src/assets/images/hero_katecheza_desk_1798105244655.jpg';
 export const DEMO_IMAGE_SAMARITAN = './src/assets/images/parable_good_samaritan_1798105243076.jpg';

@@ -37,6 +37,13 @@ const VALID_LESSON_KINDS = new Set<string>([
   'swiateczne',
 ]);
 
+export const MAX_BACKUP_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const SUPPORTED_LIBRARY_SCHEMA_VERSION = 1;
+const MAX_LESSONS = 1000;
+const MAX_EXERCISES = 2000;
+const MAX_QUIZZES = 1000;
+const MAX_WORKSHEETS = 1000;
+
 export function createDemoTeacherLibrary(): TeacherLibraryData {
   const now = '2026-12-24T00:00:00.000Z';
 
@@ -419,6 +426,19 @@ function asStatus(value: unknown): LibraryMaterialStatus {
 export function validateAndParseLibraryBackup(
   rawJson: string
 ): { ok: true; data: TeacherLibraryData } | { ok: false; error: string } {
+  if (typeof rawJson !== 'string' || rawJson.length === 0) {
+    return {
+      ok: false,
+      error: 'Wybrany plik jest pusty lub nieczytelny.',
+    };
+  }
+  if (rawJson.length > MAX_BACKUP_FILE_BYTES) {
+    return {
+      ok: false,
+      error: 'Plik kopii biblioteki przekracza dopuszczalny limit rozmiaru (5 MB).',
+    };
+  }
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -437,6 +457,16 @@ export function validateAndParseLibraryBackup(
   }
 
   const obj = parsed as Record<string, unknown>;
+  if (
+    obj.schemaVersion !== undefined &&
+    obj.schemaVersion !== SUPPORTED_LIBRARY_SCHEMA_VERSION
+  ) {
+    return {
+      ok: false,
+      error: `Nieobsługiwana wersja formatu kopii biblioteki (${String(obj.schemaVersion)}). Obsługiwana wersja to ${SUPPORTED_LIBRARY_SCHEMA_VERSION}.`,
+    };
+  }
+
   const hasAnySection =
     Array.isArray(obj.lessons) ||
     Array.isArray(obj.exercises) ||
@@ -454,7 +484,7 @@ export function validateAndParseLibraryBackup(
   const now = new Date().toISOString();
 
   const lessons: LibraryLessonItem[] = Array.isArray(obj.lessons)
-    ? obj.lessons
+    ? obj.lessons.slice(0, MAX_LESSONS)
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
         .map((x, idx) => ({
           id: asString(x.id, `imp-les-${Date.now()}-${idx}`),
@@ -507,7 +537,7 @@ export function validateAndParseLibraryBackup(
     : [];
 
   const exercises: LibraryExerciseItem[] = Array.isArray(obj.exercises)
-    ? obj.exercises
+    ? obj.exercises.slice(0, MAX_EXERCISES)
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
         .map((x, idx) => ({
           id: asString(x.id, `imp-ex-${Date.now()}-${idx}`),
@@ -547,7 +577,7 @@ export function validateAndParseLibraryBackup(
     : [];
 
   const quizzes: LibraryQuizItem[] = Array.isArray(obj.quizzes)
-    ? obj.quizzes
+    ? obj.quizzes.slice(0, MAX_QUIZZES)
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
         .map((x, idx) => ({
           id: asString(x.id, `imp-quiz-${Date.now()}-${idx}`),
@@ -581,7 +611,7 @@ export function validateAndParseLibraryBackup(
     : [];
 
   const worksheets: LibraryWorksheetItem[] = Array.isArray(obj.worksheets)
-    ? obj.worksheets
+    ? obj.worksheets.slice(0, MAX_WORKSHEETS)
         .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
         .map((x, idx) => ({
           id: asString(x.id, `imp-ws-${Date.now()}-${idx}`),

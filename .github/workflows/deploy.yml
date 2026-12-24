@@ -5,10 +5,9 @@ on:
     branches: ['main']
   workflow_dispatch:
 
+# Minimalne uprawnienia domyślne dla całego workflow
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -17,6 +16,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Pobierz kod repozytorium
         uses: actions/checkout@v4
@@ -26,21 +27,32 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Zainstaluj zależności
-        run: npm install --no-audit --no-fund
+      - name: Ustaw Bun (spójny z bun.lock)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+
+      - name: Zainstaluj zależności (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Skanuj podatności zależności (polityka: blokuj high/critical)
+        run: bun audit --audit-level=high
 
       - name: Sprawdź typy TypeScript
         run: npm run lint
 
-      - name: Uruchom testy modułów
-        run: node --test tests/doctrinalChecks.test.ts tests/libraryUtils.test.ts
+      - name: Uruchom testy bezpieczeństwa, prywatności i modułów
+        run: npm test
 
-      - name: Zbuduj wersję statyczną
+      - name: Zbuduj wersję statyczną (frontend bez kluczy AI)
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: npm run build
 
-      - name: Prześlij artefakt GitHub Pages
+      - name: Zweryfikuj kompilację produkcyjnego backendu
+        run: npm run build:server
+
+      - name: Prześlij artefakt GitHub Pages (wyłącznie dist/)
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -48,6 +60,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

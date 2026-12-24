@@ -20,6 +20,10 @@ import {
   WorkForm,
 } from '../types/lesson';
 import { getAgeGroup } from '../utils/lessonUtils';
+import {
+  PII_DETECTOR_DISCLAIMER,
+  scanTextForPotentialPii,
+} from '../utils/privacyCheck';
 
 interface LessonSettingsFormProps {
   settings: LessonSettings;
@@ -62,6 +66,15 @@ export function LessonSettingsForm({
 
   const ageGroup = getAgeGroup(settings.grade);
   const hasSavedProfile = Boolean(classProfiles[settings.grade]);
+  const piiScan = scanTextForPotentialPii([
+    { label: 'Temat lekcji', value: settings.topic },
+    { label: 'Nazwa programu', value: settings.programName },
+    { label: 'Tytuł i numer podręcznika', value: settings.textbookTitleAndNumber },
+    { label: 'Notatki diecezjalne', value: settings.dioceseNotes },
+    { label: 'Fragment wymagań', value: settings.curriculumExcerpt },
+    { label: 'Własne uwagi katechety', value: settings.teacherRemarks },
+    { label: 'Inne pomoce', value: settings.otherResources },
+  ]);
 
   const toggleResource = (res: ResourceOption) => {
     const exists = settings.resources.includes(res);
@@ -645,14 +658,39 @@ export function LessonSettingsForm({
             </button>
 
             <div className="pt-3 border-t border-[var(--color-border-hairline)] space-y-3">
-              <div className="rounded-lg border border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] p-3 text-xs leading-relaxed text-[var(--color-amber-ink)]">
-                {PRIVACY_AI_WARNING_TEXT}
+              <div className="rounded-lg border border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] p-3 text-xs leading-relaxed text-[var(--color-amber-ink)] space-y-1.5">
+                <p className="font-semibold">{PRIVACY_AI_WARNING_TEXT}</p>
+                <p>{PII_DETECTOR_DISCLAIMER}</p>
               </div>
+
+              {piiScan.findings.length > 0 && (
+                <div
+                  role={piiScan.hasBlockingFindings ? 'alert' : 'status'}
+                  className={`rounded-lg border p-3 text-xs leading-relaxed space-y-1 ${
+                    piiScan.hasBlockingFindings
+                      ? 'border-[var(--color-rose-border)] bg-[var(--color-rose-bg)] text-[var(--color-rose-ink)]'
+                      : 'border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] text-[var(--color-amber-ink)]'
+                  }`}
+                >
+                  <p className="font-semibold">
+                    {piiScan.hasBlockingFindings
+                      ? 'Wysyłka do AI została zablokowana — wykryto potencjalny identyfikator:'
+                      : 'Sprawdź treść przed wysłaniem do AI:'}
+                  </p>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {piiScan.findings.map((finding, idx) => (
+                      <li key={`${finding.kind}-${idx}`}>
+                        <strong>{finding.fieldLabel}:</strong> {finding.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <button
                 type="button"
                 onClick={onGenerateAI}
-                disabled={isGenerating || aiAvailable === false}
+                disabled={isGenerating || aiAvailable === false || piiScan.hasBlockingFindings}
                 className="w-full min-h-[46px] px-4 py-2.5 rounded-lg border border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-accent)] text-sm font-semibold hover:bg-[var(--color-accent-soft)] disabled:opacity-55 disabled:cursor-not-allowed transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
               >
                 {isGenerating ? (
@@ -667,6 +705,10 @@ export function LessonSettingsForm({
                   </>
                 )}
               </button>
+
+              <p className="text-[11px] leading-relaxed text-[var(--color-ink-muted)]">
+                Ograniczenia AI: wygenerowany szkic może zawierać błędy, nieistniejące źródła lub niepoprawne odwołania biblijne. Zawsze zweryfikuj materiał przed lekcją.
+              </p>
 
               {aiAvailable === false && (
                 <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">

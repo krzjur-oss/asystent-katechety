@@ -21,8 +21,9 @@ import {
   createEmptyReviewChecklist,
 } from './types/lesson';
 import { applyReviewInvalidationOnEdit } from './utils/doctrinalChecks';
-import { dbGetWithMigration, dbSet } from './utils/db';
-import { rescaleStageMinutes } from './utils/lessonUtils';
+import { clearAllAppLocalData, dbGetWithMigration, dbSet } from './utils/db';
+import { rescaleStageMinutes, triggerFileDownload } from './utils/lessonUtils';
+import { scanTextForPotentialPii } from './utils/privacyCheck';
 import { LibraryLessonItem, TeacherLibraryData } from './types/library';
 import { createDemoTeacherLibrary } from './utils/libraryUtils';
 import { HomeView } from './components/HomeView';
@@ -77,6 +78,21 @@ function loadSaved<T>(key: string, fallback: T): T {
   }
 }
 
+function sanitizeImageUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return DEMO_LESSON.imageUrl;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('/src/assets/')) return `.${trimmed}`;
+  if (trimmed.startsWith('./src/assets/')) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') return parsed.href;
+  } catch {
+    return DEMO_LESSON.imageUrl;
+  }
+  return DEMO_LESSON.imageUrl;
+}
+
 function hydrateLesson(raw: Partial<LessonPlan>): LessonPlan {
   return {
     ...DEMO_LESSON,
@@ -84,9 +100,7 @@ function hydrateLesson(raw: Partial<LessonPlan>): LessonPlan {
     schoolYear: raw.schoolYear ?? DEFAULT_SCHOOL_YEAR,
     lessonDate: raw.lessonDate ?? '',
     individualTeaching: Boolean(raw.individualTeaching),
-    imageUrl: raw.imageUrl?.startsWith('/src/assets/')
-      ? `.${raw.imageUrl}`
-      : raw.imageUrl ?? DEMO_LESSON.imageUrl,
+    imageUrl: sanitizeImageUrl(raw.imageUrl),
     biblicalQuotePasted: raw.biblicalQuotePasted ?? '',
     postLessonReflection: raw.postLessonReflection ?? '',
     adaptationChecklist: {
@@ -691,6 +705,22 @@ export default function App() {
       return;
     }
 
+    const piiScan = scanTextForPotentialPii([
+      { label: 'Temat lekcji', value: settings.topic },
+      { label: 'Nazwa programu', value: settings.programName },
+      { label: 'Tytuł i numer podręcznika', value: settings.textbookTitleAndNumber },
+      { label: 'Notatki diecezjalne', value: settings.dioceseNotes },
+      { label: 'Fragment wymagań', value: settings.curriculumExcerpt },
+      { label: 'Własne uwagi katechety', value: settings.teacherRemarks },
+      { label: 'Inne pomoce', value: settings.otherResources },
+    ]);
+    if (piiScan.hasBlockingFindings) {
+      setGenerationError(
+        'Wysyłka do AI została zablokowana: wykryto potencjalny identyfikator osobowy (np. PESEL, e-mail lub numer telefonu). Usuń te dane z formularza i spróbuj ponownie.'
+      );
+      return;
+    }
+
     setIsGenerating(true);
     try {
       const response = await fetch(resolveApiUrl('/api/generate-lesson'), {
@@ -968,6 +998,10 @@ export default function App() {
             onChangeTeacherLibrary={setTeacherLibrary}
             onGenerateAiLessonDraft={async (topic, grade, durationMinutes) => {
               if (aiAvailable !== true) return null;
+              const piiScan = scanTextForPotentialPii([
+                { label: 'Tytuł / temat konspektu', value: topic },
+              ]);
+              if (piiScan.hasBlockingFindings) return null;
               try {
                 const res = await fetch(resolveApiUrl('/api/generate-lesson'), {
                   method: 'POST',
@@ -1094,6 +1128,30 @@ export default function App() {
       {guideOpen && (
         <GuideModal
           aiAvailable={aiAvailable}
+          onExportLibraryBackup={() => {
+            const payload: TeacherLibraryData = {
+              ...teacherLibrary,
+              schemaVersion: 1,
+              exportedAt: new Date().toISOString(),
+            };
+            const dateStamp = new Date().toISOString().slice(0, 10);
+            triggerFileDownload(
+              `biblioteka-katechetyczna-${dateStamp}.json`,
+              JSON.stringify(payload, null, 2),
+              'application/json;charset=utf-8'
+            );
+          }}
+          onClearAllLocalData={async () => {
+            await clearAllAppLocalData();
+            setSettings(DEMO_SETTINGS);
+            setLesson(DEMO_LESSON);
+            setClassProfiles({});
+            setSavedLessons([DEMO_LESSON]);
+            setBiblicalLibrary(DEMO_BIBLICAL_LIBRARY);
+            setDoctrinalSources(DEMO_DOCTRINAL_SOURCES);
+            setTeacherLibrary(createDemoTeacherLibrary());
+            setNoAiNoticeDismissed(false);
+          }}
           onClose={() => setGuideOpen(false)}
         />
       )}

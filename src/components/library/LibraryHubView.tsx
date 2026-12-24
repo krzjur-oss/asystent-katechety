@@ -31,6 +31,7 @@ import {
   TeacherLibraryData,
 } from '../../types/library';
 import {
+  MAX_BACKUP_FILE_BYTES,
   detectBackupDuplicates,
   filterLibraryItems,
   findLessonsUsingMaterial,
@@ -121,6 +122,12 @@ export function LibraryHubView({
     const file = e.target.files?.[0];
     if (!file) return;
     setImportError(null);
+    if (file.size > MAX_BACKUP_FILE_BYTES) {
+      setImportError('Plik kopii biblioteki przekracza dopuszczalny limit rozmiaru (5 MB).');
+      setPendingImport(null);
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const result = validateAndParseLibraryBackup(String(reader.result));

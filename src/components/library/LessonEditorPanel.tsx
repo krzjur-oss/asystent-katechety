@@ -13,6 +13,10 @@ import {
   compareLessonDuration,
 } from '../../utils/libraryUtils';
 import {
+  PII_DETECTOR_DISCLAIMER,
+  scanTextForPotentialPii,
+} from '../../utils/privacyCheck';
+import {
   GradeMultiSelect,
   KeywordsAndSeasonFields,
   StatusSelector,
@@ -171,6 +175,15 @@ export function LessonEditorPanel({
       setAiMessage('Wpisz najpierw tytuł lub temat lekcji (min. 3 znaki).');
       return;
     }
+    const piiScan = scanTextForPotentialPii([
+      { label: 'Tytuł / temat lekcji', value: seedTopic },
+    ]);
+    if (piiScan.hasBlockingFindings) {
+      setAiMessage(
+        'Wysyłka zablokowana: w tytule lub temacie wykryto potencjalny identyfikator (np. PESEL, e-mail lub numer telefonu). Usuń go i spróbuj ponownie.'
+      );
+      return;
+    }
     setAiBusy(true);
     setAiMessage(null);
     try {
@@ -272,6 +285,7 @@ export function LessonEditorPanel({
       <div className="rounded-xl border border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1 text-xs leading-relaxed text-[var(--color-amber-ink)]">
           <p className="font-semibold">{PRIVACY_AI_WARNING_TEXT}</p>
+          <p>{PII_DETECTOR_DISCLAIMER}</p>
           <p>
             {aiAvailable === true
               ? 'Opcjonalnie możesz wstawić roboczy szkic AI (zawsze zapisany jako „Wersja robocza”).'

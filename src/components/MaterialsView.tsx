@@ -26,6 +26,7 @@ import {
   sanitizeFilename,
   triggerFileDownload,
 } from '../utils/lessonUtils';
+import { MAX_BACKUP_FILE_BYTES } from '../utils/libraryUtils';
 import { LibraryHubView } from './library/LibraryHubView';
 
 interface MaterialsViewProps {
@@ -87,6 +88,9 @@ export function MaterialsView({
   const [bibCommentary, setBibCommentary] = useState('');
   const [bibQuestions, setBibQuestions] = useState('');
   const [bibExercise, setBibExercise] = useState('');
+  const [bibEdition, setBibEdition] = useState('');
+  const [bibTranslator, setBibTranslator] = useState('');
+  const [bibSourceNote, setBibSourceNote] = useState('');
   const [showBibForm, setShowBibForm] = useState(false);
 
   const filteredLessons = useMemo(() => {
@@ -125,11 +129,28 @@ export function MaterialsView({
   const handleImportFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_BACKUP_FILE_BYTES) {
+      setFeedback('Wybrany plik przekracza dopuszczalny limit rozmiaru (5 MB).');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result)) as LessonPlan;
-        if (!parsed || typeof parsed !== 'object' || !parsed.title || !Array.isArray(parsed.stages)) {
+        const raw = String(reader.result);
+        if (raw.length > MAX_BACKUP_FILE_BYTES) {
+          setFeedback('Wybrany plik przekracza dopuszczalny limit rozmiaru (5 MB).');
+          return;
+        }
+        const parsed = JSON.parse(raw) as LessonPlan;
+        if (
+          !parsed ||
+          typeof parsed !== 'object' ||
+          Array.isArray(parsed) ||
+          typeof parsed.title !== 'string' ||
+          !parsed.title.trim() ||
+          !Array.isArray(parsed.stages)
+        ) {
           setFeedback('Wybrany plik nie wygląda jak zapisany konspekt z tej aplikacji.');
           return;
         }
@@ -138,7 +159,7 @@ export function MaterialsView({
           id: `imp-${Date.now()}`,
           savedAt: new Date().toISOString(),
         });
-        setFeedback(`Zaimportowano konspekt „${parsed.title}”.`);
+        setFeedback(`Zaimportowano konspekt „${parsed.title.trim()}”.`);
       } catch {
         setFeedback('Nie udało się odczytać pliku JSON.');
       }
@@ -164,6 +185,9 @@ export function MaterialsView({
         .map((line) => line.trim())
         .filter(Boolean),
       exerciseIdea: bibExercise.trim(),
+      translationOrEdition: bibEdition.trim() || undefined,
+      authorOrTranslator: bibTranslator.trim() || undefined,
+      sourceNote: bibSourceNote.trim() || undefined,
       updatedAt: new Date().toISOString(),
     };
     onSaveBiblicalEntry(entry);
@@ -174,6 +198,9 @@ export function MaterialsView({
     setBibCommentary('');
     setBibQuestions('');
     setBibExercise('');
+    setBibEdition('');
+    setBibTranslator('');
+    setBibSourceNote('');
     setShowBibForm(false);
     setFeedback(`Dodano wpis „${entry.reference} – ${entry.title}” do biblioteki biblijnej.`);
   };
@@ -608,6 +635,50 @@ export function MaterialsView({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="bib-edition" className="block text-xs font-semibold text-[var(--color-ink)]">
+                    Wydanie / tłumaczenie (opcjonalnie)
+                  </label>
+                  <input
+                    id="bib-edition"
+                    type="text"
+                    value={bibEdition}
+                    onChange={(e) => setBibEdition(e.target.value)}
+                    placeholder="np. nazwa wydania"
+                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[var(--color-border-hairline)] text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="bib-translator" className="block text-xs font-semibold text-[var(--color-ink)]">
+                    Autor / tłumacz (opcjonalnie)
+                  </label>
+                  <input
+                    id="bib-translator"
+                    type="text"
+                    value={bibTranslator}
+                    onChange={(e) => setBibTranslator(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[var(--color-border-hairline)] text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="bib-source-note" className="block text-xs font-semibold text-[var(--color-ink)]">
+                    Uwaga o źródle (opcjonalnie)
+                  </label>
+                  <input
+                    id="bib-source-note"
+                    type="text"
+                    value={bibSourceNote}
+                    onChange={(e) => setBibSourceNote(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[var(--color-border-hairline)] text-sm"
+                  />
+                </div>
+              </div>
+
+              <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">
+                Użytkownik odpowiada za posiadanie odpowiednich praw, licencji lub innej podstawy do wykorzystania wklejanego tekstu. Samo użycie w celach edukacyjnych nie legalizuje automatycznie każdego kopiowania ani publicznego udostępniania.
+              </p>
+
               <button
                 type="button"
                 onClick={handleAddBiblicalEntry}
@@ -685,6 +756,18 @@ export function MaterialsView({
                     </p>
                   </div>
                 </div>
+
+                {(entry.translationOrEdition || entry.authorOrTranslator || entry.sourceNote) && (
+                  <p className="text-xs text-[var(--color-ink-muted)]">
+                    {[
+                      entry.translationOrEdition ? `Wydanie / tłumaczenie: ${entry.translationOrEdition}` : '',
+                      entry.authorOrTranslator ? `Autor / tłumacz: ${entry.authorOrTranslator}` : '',
+                      entry.sourceNote ? `Źródło: ${entry.sourceNote}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
 
                 {(entry.guidingQuestions.length > 0 || entry.exerciseIdea) && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-[var(--color-ink-muted)] border-t border-[var(--color-border-hairline)] pt-3">
