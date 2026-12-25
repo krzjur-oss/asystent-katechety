@@ -21,14 +21,39 @@ export const CHANGE_CATEGORY_LABELS: Record<ChangeCategory, string> = {
 };
 
 export const APP_VERSION: string =
-  typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : '1.4.0';
+  typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : '1.5.0';
 
 export const APP_BUILD_DATE: string =
   typeof __APP_BUILD_DATE__ !== 'undefined' && __APP_BUILD_DATE__
     ? __APP_BUILD_DATE__
-    : '2026-12-24';
+    : '2026-12-25';
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.5.0',
+    date: '2026-12-25',
+    title: 'Usunięcie generatora AI — 100% pracy lokalnej i offline',
+    summary:
+      'Usunięto w całości generator AI oraz serwer backendowy. Aplikacja jest teraz w pełni statycznym narzędziem PWA gotowym do publikacji na GitHub Pages bez kluczy API.',
+    changes: [
+      {
+        category: 'zmiana',
+        text: 'Usunięto generator AI, backend Node.js/Express oraz zbędne zależności serwerowe — żadne treści nie opuszczają przeglądarki użytkownika.',
+      },
+      {
+        category: 'zmiana',
+        text: 'Usunięto przyciski generowania AI, baner „tryb bez funkcji AI” oraz formularzowe blokady wysyłki do AI; wszystkie funkcje ręczne, biblioteka materiałów, quizy, prezentacja i wydruki A4 pozostały bez zmian.',
+      },
+      {
+        category: 'poprawka',
+        text: 'Uproszczono uruchamianie i publikację na GitHub Pages do czystego Vite SPA (bez zmiennej VITE_API_BASE_URL i bez serwera WebSocket z middleware Express).',
+      },
+      {
+        category: 'bezpieczenstwo',
+        text: 'Zachowano pełną kompatybilność wsteczną z lokalną bazą IndexedDB (katecheza_szkola_db) oraz istniejącymi kopiami zapasowymi JSON.',
+      },
+    ],
+  },
   {
     version: '1.4.0',
     date: '2026-12-24',

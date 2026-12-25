@@ -12,7 +12,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { GRADE_LEVELS, GradeLevel } from '../../types/lesson';
+import { GRADE_LEVELS } from '../../types/lesson';
 import {
   AnyLibraryItem,
   BackupImportMode,
@@ -48,13 +48,7 @@ import { MaterialPreviewPrintView } from './MaterialPreviewPrintView';
 
 interface LibraryHubViewProps {
   library: TeacherLibraryData;
-  aiAvailable: boolean | null;
   onChangeLibrary: (next: TeacherLibraryData) => void;
-  onGenerateAiLessonDraft?: (
-    topic: string,
-    grade: GradeLevel,
-    durationMinutes: number
-  ) => Promise<Partial<LibraryLessonItem> | null>;
 }
 
 type HubMode =
@@ -77,9 +71,7 @@ const EMPTY_FILTERS: LibraryFilters = {
 
 export function LibraryHubView({
   library,
-  aiAvailable,
   onChangeLibrary,
-  onGenerateAiLessonDraft,
 }: LibraryHubViewProps) {
   const [mode, setMode] = useState<HubMode>({ view: 'browse' });
   const [filters, setFilters] = useState<LibraryFilters>(EMPTY_FILTERS);
@@ -412,8 +404,6 @@ export function LibraryHubView({
       <LessonEditorPanel
         initialItem={mode.item}
         library={library}
-        aiAvailable={aiAvailable}
-        onGenerateAiDraft={onGenerateAiLessonDraft}
         onSave={handleSaveLesson}
         onCancel={() => setMode({ view: 'browse' })}
       />

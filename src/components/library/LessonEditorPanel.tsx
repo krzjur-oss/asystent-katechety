@@ -1,6 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { ArrowLeft, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { PRIVACY_AI_WARNING_TEXT } from '../../types/lesson';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import {
   LIBRARY_LESSON_KIND_LABELS,
   LibraryLessonItem,
@@ -13,10 +12,6 @@ import {
   compareLessonDuration,
 } from '../../utils/libraryUtils';
 import {
-  PII_DETECTOR_DISCLAIMER,
-  scanTextForPotentialPii,
-} from '../../utils/privacyCheck';
-import {
   GradeMultiSelect,
   KeywordsAndSeasonFields,
   StatusSelector,
@@ -27,8 +22,6 @@ import {
 interface LessonEditorPanelProps {
   initialItem?: LibraryLessonItem;
   library: TeacherLibraryData;
-  aiAvailable: boolean | null;
-  onGenerateAiDraft?: (topic: string, grade: LibraryLessonItem['grades'][number], durationMinutes: number) => Promise<Partial<LibraryLessonItem> | null>;
   onSave: (item: LibraryLessonItem) => void;
   onCancel: () => void;
 }
@@ -92,8 +85,6 @@ function createEmptyLesson(): LibraryLessonItem {
 export function LessonEditorPanel({
   initialItem,
   library,
-  aiAvailable,
-  onGenerateAiDraft,
   onSave,
   onCancel,
 }: LessonEditorPanelProps) {
@@ -114,8 +105,6 @@ export function LessonEditorPanel({
   );
   const [confirmedChecked, setConfirmedChecked] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiMessage, setAiMessage] = useState<string | null>(null);
 
   const durationCheck = compareLessonDuration(draft.durationMinutes, draft.parts);
 
@@ -161,56 +150,6 @@ export function LessonEditorPanel({
         [field]: exists ? prev[field].filter((x) => x !== id) : [...prev[field], id],
       };
     });
-  };
-
-  const handleAiDraftClick = async () => {
-    if (!onGenerateAiDraft || aiAvailable !== true) {
-      setAiMessage(
-        'Funkcja AI nie jest obecnie skonfigurowana. Uzupełnij konspekt ręcznie — wszystkie pola działają bez AI.'
-      );
-      return;
-    }
-    const seedTopic = draft.topic.trim() || draft.title.trim();
-    if (seedTopic.length < 3) {
-      setAiMessage('Wpisz najpierw tytuł lub temat lekcji (min. 3 znaki).');
-      return;
-    }
-    const piiScan = scanTextForPotentialPii([
-      { label: 'Tytuł / temat lekcji', value: seedTopic },
-    ]);
-    if (piiScan.hasBlockingFindings) {
-      setAiMessage(
-        'Wysyłka zablokowana: w tytule lub temacie wykryto potencjalny identyfikator (np. PESEL, e-mail lub numer telefonu). Usuń go i spróbuj ponownie.'
-      );
-      return;
-    }
-    setAiBusy(true);
-    setAiMessage(null);
-    try {
-      const partial = await onGenerateAiDraft(
-        seedTopic,
-        draft.grades[0] ?? 'IV',
-        draft.durationMinutes
-      );
-      if (!partial) {
-        setAiMessage('Nie udało się pobrać szkicu AI. Możesz kontynuować ręczną edycję.');
-        return;
-      }
-      setDraft((prev) => ({
-        ...prev,
-        ...partial,
-        id: prev.id,
-        status: 'wersja_robocza',
-        needsRecheck: false,
-      }));
-      if (partial.specificGoals) setSpecificGoalsText(partial.specificGoals.join('\n'));
-      if (partial.resources) setResourcesText(partial.resources.join('\n'));
-      if (partial.summaryQuestions) setSummaryQuestionsText(partial.summaryQuestions.join('\n'));
-      setConfirmedChecked(false);
-      setAiMessage('Wstawiono szkic AI jako „Wersja robocza”. Sprawdź wszystkie treści przed lekcją.');
-    } finally {
-      setAiBusy(false);
-    }
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -280,33 +219,6 @@ export function LessonEditorPanel({
           {formError}
         </div>
       )}
-
-      {/* Opcjonalna pomoc AI */}
-      <div className="rounded-xl border border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-1 text-xs leading-relaxed text-[var(--color-amber-ink)]">
-          <p className="font-semibold">{PRIVACY_AI_WARNING_TEXT}</p>
-          <p>{PII_DETECTOR_DISCLAIMER}</p>
-          <p>
-            {aiAvailable === true
-              ? 'Opcjonalnie możesz wstawić roboczy szkic AI (zawsze zapisany jako „Wersja robocza”).'
-              : 'Usługa AI nie jest obecnie skonfigurowana — wypełnij formularz ręcznie.'}
-          </p>
-          {aiMessage && <p className="font-semibold">{aiMessage}</p>}
-        </div>
-        <button
-          type="button"
-          onClick={() => void handleAiDraftClick()}
-          disabled={aiBusy || aiAvailable !== true}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[var(--color-amber-ink)] bg-[var(--color-surface)] text-xs font-semibold text-[var(--color-amber-ink)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer min-h-[40px] whitespace-nowrap shrink-0"
-        >
-          {aiBusy ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-          ) : (
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-          )}
-          <span>{aiBusy ? 'Tworzę szkic…' : 'Propozycja szkicu (AI)'}</span>
-        </button>
-      </div>
 
       {/* Dane podstawowe */}
       <section className="rounded-xl border border-[var(--color-border-hairline)] bg-[var(--color-surface)] p-6 space-y-5">

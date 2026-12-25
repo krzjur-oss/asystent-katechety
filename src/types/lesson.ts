@@ -246,8 +246,8 @@ export const VERIFY_CURRICULUM_TEXT =
 export const VERIFY_LESSON_TEXT =
   'Materiał wymaga sprawdzenia przez katechetę przed wykorzystaniem na lekcji.';
 
-export const PRIVACY_AI_WARNING_TEXT =
-  'Nie wpisuj danych pozwalających zidentyfikować ucznia ani informacji o jego zdrowiu, rodzinie, sytuacji osobistej czy przekonaniach. Treść wysłana do generatora AI opuszcza urządzenie i trafia do skonfigurowanego dostawcy.';
+export const LOCAL_DATA_PRIVACY_TEXT =
+  'Aplikacja działa w pełni lokalnie w przeglądarce i nie wysyła treści lekcji na żaden serwer ani do usług AI. Mimo to nie wpisuj danych osobowych uczniów ani informacji o ich zdrowiu, rodzinie czy przekonaniach.';
 
 export const DEMO_IMAGE_HERO = './src/assets/images/hero_katecheza_desk_1798105244655.jpg';
 export const DEMO_IMAGE_SAMARITAN = './src/assets/images/parable_good_samaritan_1798105243076.jpg';
@@ -351,7 +351,7 @@ export const PUBLIC_SHARING_CONSULTATION_NOTICE =
   'Jeżeli aplikacja lub przygotowane materiały mają zostać udostępnione innym szkołom albo publicznie, skonsultuj ich treść, formę i sposób udostępniania z właściwym wydziałem katechetycznym.';
 
 export const NO_DOCTRINAL_GUARANTEE_NOTICE =
-  'Sama aplikacja ani sztuczna inteligencja nie gwarantują bezbłędności doktrynalnej. Ostateczna ocena treści należy zawsze do katechety.';
+  'Sama aplikacja nie gwarantuje bezbłędności doktrynalnej. Ostateczna ocena treści należy zawsze do katechety.';
 
 export function createEmptyReviewChecklist(): ReviewChecklist {
   return {

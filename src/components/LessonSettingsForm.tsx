@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Save, Sparkles } from 'lucide-react';
+import { RotateCcw, Save } from 'lucide-react';
 import {
   CURRICULUM_LABELS,
   ClassCurriculumProfile,
@@ -9,9 +9,9 @@ import {
   GRADE_LEVELS,
   GradeLevel,
   LESSON_TYPE_LABELS,
+  LOCAL_DATA_PRIVACY_TEXT,
   LessonSettings,
   LessonType,
-  PRIVACY_AI_WARNING_TEXT,
   RESOURCE_OPTIONS,
   ResourceOption,
   TRANSITION_NOTICE_TEXT,
@@ -20,23 +20,14 @@ import {
   WorkForm,
 } from '../types/lesson';
 import { getAgeGroup } from '../utils/lessonUtils';
-import {
-  PII_DETECTOR_DISCLAIMER,
-  scanTextForPotentialPii,
-} from '../utils/privacyCheck';
 
 interface LessonSettingsFormProps {
   settings: LessonSettings;
   classProfiles: Partial<Record<GradeLevel, ClassCurriculumProfile>>;
-  aiAvailable: boolean | null;
-  isGenerating: boolean;
-  generationError: string | null;
-  generationSuccess: string | null;
   onChange: (next: LessonSettings) => void;
   onSelectGrade: (grade: GradeLevel) => void;
   onSaveClassProfile: (grade: GradeLevel) => void;
   onApplySettings: () => void;
-  onGenerateAI: () => void;
   onLoadDemo: () => void;
   onClearForm: () => void;
 }
@@ -46,15 +37,10 @@ const PRESET_DURATIONS = [30, 45, 60];
 export function LessonSettingsForm({
   settings,
   classProfiles,
-  aiAvailable,
-  isGenerating,
-  generationError,
-  generationSuccess,
   onChange,
   onSelectGrade,
   onSaveClassProfile,
   onApplySettings,
-  onGenerateAI,
   onLoadDemo,
   onClearForm,
 }: LessonSettingsFormProps) {
@@ -66,15 +52,6 @@ export function LessonSettingsForm({
 
   const ageGroup = getAgeGroup(settings.grade);
   const hasSavedProfile = Boolean(classProfiles[settings.grade]);
-  const piiScan = scanTextForPotentialPii([
-    { label: 'Temat lekcji', value: settings.topic },
-    { label: 'Nazwa programu', value: settings.programName },
-    { label: 'Tytuł i numer podręcznika', value: settings.textbookTitleAndNumber },
-    { label: 'Notatki diecezjalne', value: settings.dioceseNotes },
-    { label: 'Fragment wymagań', value: settings.curriculumExcerpt },
-    { label: 'Własne uwagi katechety', value: settings.teacherRemarks },
-    { label: 'Inne pomoce', value: settings.otherResources },
-  ]);
 
   const toggleResource = (res: ResourceOption) => {
     const exists = settings.resources.includes(res);
@@ -657,84 +634,10 @@ export function LessonSettingsForm({
               Zastosuj ustawienia i otwórz konspekt
             </button>
 
-            <div className="pt-3 border-t border-[var(--color-border-hairline)] space-y-3">
-              <div className="rounded-lg border border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] p-3 text-xs leading-relaxed text-[var(--color-amber-ink)] space-y-1.5">
-                <p className="font-semibold">{PRIVACY_AI_WARNING_TEXT}</p>
-                <p>{PII_DETECTOR_DISCLAIMER}</p>
-              </div>
-
-              {piiScan.findings.length > 0 && (
-                <div
-                  role={piiScan.hasBlockingFindings ? 'alert' : 'status'}
-                  className={`rounded-lg border p-3 text-xs leading-relaxed space-y-1 ${
-                    piiScan.hasBlockingFindings
-                      ? 'border-[var(--color-rose-border)] bg-[var(--color-rose-bg)] text-[var(--color-rose-ink)]'
-                      : 'border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] text-[var(--color-amber-ink)]'
-                  }`}
-                >
-                  <p className="font-semibold">
-                    {piiScan.hasBlockingFindings
-                      ? 'Wysyłka do AI została zablokowana — wykryto potencjalny identyfikator:'
-                      : 'Sprawdź treść przed wysłaniem do AI:'}
-                  </p>
-                  <ul className="list-disc pl-4 space-y-0.5">
-                    {piiScan.findings.map((finding, idx) => (
-                      <li key={`${finding.kind}-${idx}`}>
-                        <strong>{finding.fieldLabel}:</strong> {finding.message}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={onGenerateAI}
-                disabled={isGenerating || aiAvailable === false || piiScan.hasBlockingFindings}
-                className="w-full min-h-[46px] px-4 py-2.5 rounded-lg border border-[var(--color-accent)] bg-[var(--color-surface)] text-[var(--color-accent)] text-sm font-semibold hover:bg-[var(--color-accent-soft)] disabled:opacity-55 disabled:cursor-not-allowed transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                    <span>Przygotowuję propozycję…</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>Wygeneruj nowy konspekt (AI)</span>
-                  </>
-                )}
-              </button>
-
-              <p className="text-[11px] leading-relaxed text-[var(--color-ink-muted)]">
-                Ograniczenia AI: wygenerowany szkic może zawierać błędy, nieistniejące źródła lub niepoprawne odwołania biblijne. Zawsze zweryfikuj materiał przed lekcją.
+            <div className="pt-3 border-t border-[var(--color-border-hairline)]">
+              <p className="rounded-lg border border-[var(--color-border-hairline)] bg-[var(--color-surface-subtle)] p-3 text-xs leading-relaxed text-[var(--color-ink-muted)]">
+                {LOCAL_DATA_PRIVACY_TEXT}
               </p>
-
-              {aiAvailable === false && (
-                <p className="text-xs leading-relaxed text-[var(--color-ink-muted)]">
-                  Program działa obecnie bez funkcji AI (brak skonfigurowanego serwera proxy z kluczem API). Skorzystaj z przycisku „Zastosuj ustawienia i otwórz konspekt” lub z lekcji pokazowej i edytuj wszystkie treści ręcznie.
-                </p>
-              )}
-
-              {generationError && (
-                <div
-                  role="alert"
-                  className="flex items-start gap-2 rounded-lg border border-[var(--color-rose-border)] bg-[var(--color-rose-bg)] p-3 text-xs leading-relaxed text-[var(--color-rose-ink)]"
-                >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{generationError}</span>
-                </div>
-              )}
-
-              {generationSuccess && (
-                <div
-                  role="status"
-                  className="flex items-start gap-2 rounded-lg border border-[var(--color-sage-border)] bg-[var(--color-sage-bg)] p-3 text-xs leading-relaxed text-[var(--color-sage-ink)]"
-                >
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{generationSuccess}</span>
-                </div>
-              )}
             </div>
 
             <div className="pt-3 border-t border-[var(--color-border-hairline)]">

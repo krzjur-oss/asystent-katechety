@@ -12,10 +12,6 @@ import {
   createDemoTeacherLibrary,
   validateAndParseLibraryBackup,
 } from '../src/utils/libraryUtils.ts';
-import {
-  isValidPeselChecksum,
-  scanTextForPotentialPii,
-} from '../src/utils/privacyCheck.ts';
 
 function createMemoryStorage(initial: Record<string, string> = {}): StorageLike & { dump(): Record<string, string> } {
   const map = new Map<string, string>(Object.entries(initial));
@@ -46,42 +42,6 @@ function createMemoryKv(): KvStoreLike & { keys(): string[] } {
     keys: () => [...map.keys()],
   };
 }
-
-test('PII detector blocks valid PESEL, email, and Polish phone without leaking values, and allows normal pedagogical text', () => {
-  assert.equal(isValidPeselChecksum('44051401359'), true);
-  assert.equal(isValidPeselChecksum('44051401350'), false);
-
-  const safeScan = scanTextForPotentialPii([
-    {
-      label: 'Temat',
-      value: 'Miłosierny Samarytanin (Łk 10,25–37) — uczeń rozumie postawę bliźniego.',
-    },
-  ]);
-  assert.equal(safeScan.hasBlockingFindings, false);
-  assert.equal(safeScan.findings.length, 0);
-
-  const blockedScan = scanTextForPotentialPii([
-    { label: 'Uwagi', value: 'Kontakt rodzic@example.pl, tel. 600 123 456, PESEL 44051401359' },
-  ]);
-  assert.equal(blockedScan.hasBlockingFindings, true);
-  assert.ok(blockedScan.findings.some((f) => f.kind === 'email' && f.severity === 'block'));
-  assert.ok(blockedScan.findings.some((f) => f.kind === 'phone' && f.severity === 'block'));
-  assert.ok(blockedScan.findings.some((f) => f.kind === 'pesel' && f.severity === 'block'));
-
-  // Nie zwracamy wykrytych wartości w komunikatach
-  const joinedMessages = blockedScan.findings.map((f) => f.message).join(' ');
-  assert.ok(!joinedMessages.includes('rodzic@example.pl'));
-  assert.ok(!joinedMessages.includes('44051401359'));
-  assert.ok(!joinedMessages.includes('600 123 456'));
-
-  // Ostrzeżenie dla adresu i niepoprawnej sumy kontrolnej 11 cyfr
-  const warnScan = scanTextForPotentialPii([
-    { label: 'Notatki', value: 'Mieszka przy ul. Leśna 12, numer 44051401350' },
-  ]);
-  assert.equal(warnScan.hasBlockingFindings, false);
-  assert.ok(warnScan.findings.some((f) => f.kind === 'street_address' && f.severity === 'warn'));
-  assert.ok(warnScan.findings.some((f) => f.kind === 'possible_id_number' && f.severity === 'warn'));
-});
 
 test('IndexedDB migration from localStorage is idempotent and safely handles corrupted JSON', async () => {
   const kv = createMemoryKv();

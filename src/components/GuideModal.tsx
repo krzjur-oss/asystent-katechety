@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Download, Trash2, X } from 'lucide-react';
-import { PII_DETECTOR_DISCLAIMER } from '../utils/privacyCheck';
 import { APP_VERSION } from '../data/appVersion';
 
 interface GuideModalProps {
-  aiAvailable: boolean | null;
   onExportLibraryBackup: () => void;
   onClearAllLocalData: () => Promise<void>;
   onOpenVersionModal?: () => void;
@@ -12,7 +10,6 @@ interface GuideModalProps {
 }
 
 export function GuideModal({
-  aiAvailable,
   onExportLibraryBackup,
   onClearAllLocalData,
   onOpenVersionModal,
@@ -117,12 +114,12 @@ export function GuideModal({
             </section>
 
             <section className="rounded-lg border border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] p-4 text-xs leading-relaxed text-[var(--color-amber-ink)] space-y-1.5">
-              <p className="font-semibold">Brak kościelnego zatwierdzenia i ograniczenia AI</p>
+              <p className="font-semibold">Brak kościelnego zatwierdzenia</p>
               <p>
-                Aplikacja i sztuczna inteligencja nie gwarantują bezbłędności doktrynalnej, prawnej ani programowej. Status <strong>„Sprawdzony przez katechetę”</strong> oznacza wyłącznie indywidualną decyzję nauczyciela, a nie zatwierdzenie przez Kościół lub diecezję.
+                Aplikacja nie gwarantuje bezbłędności doktrynalnej, prawnej ani programowej. Status <strong>„Sprawdzony przez katechetę”</strong> oznacza wyłącznie indywidualną decyzję nauczyciela, a nie zatwierdzenie przez Kościół lub diecezję.
               </p>
               <p>
-                Treści generowane przez AI mogą zawierać błędy, nieistniejące źródła, błędne odwołania biblijne lub nieaktualne informacje. Przed lekcją zawsze sprawdź treść, źródła, cytaty i adekwatność do wieku uczniów.
+                Przed lekcją zawsze sprawdź treść, źródła, cytaty i adekwatność materiałów do wieku uczniów oraz obowiązującego programu nauczania.
               </p>
               <p>
                 Jeżeli aplikacja lub przygotowane materiały mają zostać udostępnione innym szkołom albo publicznie, skonsultuj ich treść i sposób udostępniania z właściwym wydziałem katechetycznym.
@@ -131,12 +128,10 @@ export function GuideModal({
 
             <section className="space-y-2 text-sm leading-relaxed">
               <h3 className="font-serif text-lg font-semibold text-[var(--color-ink)]">
-                Generowanie AI
+                Praca w pełni lokalna i offline
               </h3>
               <p className="text-[var(--color-ink-muted)]">
-                {aiAvailable === true
-                  ? 'Usługa generowania konspektów AI po stronie serwera jest obecnie dostępna. Treść wysłana z formularza opuszcza urządzenie i trafia do skonfigurowanego dostawcy AI. Każda propozycja zapisywana jest jako „Wersja robocza” i wymaga weryfikacji.'
-                  : 'Funkcja generowania konspektów AI nie jest obecnie skonfigurowana po stronie serwera. Wszystkie pozostałe funkcje aplikacji działają w pełni ręcznie i bez kluczy API w przeglądarce.'}
+                Od wersji 1.5.0 aplikacja nie zawiera generatora AI ani połączeń z zewnętrznymi serwerami modeli językowych. Wszystkie konspekty, ćwiczenia, quizy i karty pracy tworzysz i edytujesz ręcznie bezpośrednio w przeglądarce — również bez połączenia z internetem (PWA).
               </p>
             </section>
           </div>
@@ -158,16 +153,13 @@ export function GuideModal({
 
             <section className="space-y-2">
               <h3 className="font-serif text-lg font-semibold text-[var(--color-ink)]">
-                Przekazywanie treści do dostawcy AI
+                Brak wysyłania treści na serwery AI
               </h3>
               <p className="text-[var(--color-ink-muted)]">
-                Gdy korzystasz z generatora AI, tekst z formularza (temat, uwagi, program, podręcznik, notatki diecezjalne, fragment wymagań) opuszcza urządzenie i jest przekazywany przez backend do skonfigurowanego dostawcy AI.
+                Aplikacja działa w całości po stronie przeglądarki (statyczna strona PWA). Nie zawiera generatora AI, nie posiada backendu i nie wysyła wpisywanych konspektów, notatek ani materiałów na żadne zewnętrzne serwery.
               </p>
               <p className="text-xs text-[var(--color-ink-muted)]">
-                Parametr API <code>store: false</code> (używany w adapterze Gemini) nie jest uniwersalną gwarancją braku retencji po stronie dostawcy ani innych integracji (Magisterium AI, OpenAI, API zgodne z OpenAI). Warunki przetwarzania, lokalizacja danych, podwykonawcy oraz ewentualne transfery poza EOG zależą od konkretnego dostawcy, planu i umowy.
-              </p>
-              <p className="text-xs text-[var(--color-amber-ink)] rounded-lg border border-[var(--color-amber-border)] bg-[var(--color-amber-bg)] p-3">
-                {PII_DETECTOR_DISCLAIMER}
+                Mimo pracy wyłącznie lokalnej nie wpisuj w konspektach ani notatkach danych osobowych uczniów (imion, nazwisk, adresów czy informacji o zdrowiu i sytuacji rodzinnej).
               </p>
             </section>
 

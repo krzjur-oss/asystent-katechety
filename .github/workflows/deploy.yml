@@ -41,16 +41,11 @@ jobs:
       - name: Sprawdź typy TypeScript
         run: npm run lint
 
-      - name: Uruchom testy bezpieczeństwa, prywatności i modułów
+      - name: Uruchom testy modułów i danych lokalnych
         run: npm test
 
-      - name: Zbuduj wersję statyczną (frontend bez kluczy AI)
-        env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+      - name: Zbuduj wersję statyczną (aplikacja w pełni lokalna i offline)
         run: npm run build
-
-      - name: Zweryfikuj kompilację produkcyjnego backendu
-        run: npm run build:server
 
       - name: Prześlij artefakt GitHub Pages (wyłącznie dist/)
         uses: actions/upload-pages-artifact@v3

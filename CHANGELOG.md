@@ -2,6 +2,15 @@
 
 Aplikacja **„Katecheza w szkole – asystent katechety”** stosuje wersjonowanie semantyczne (`MAJOR.MINOR.PATCH`). Numer wersji w tym pliku jest zsynchronizowany z `package.json` oraz `src/data/appVersion.ts`.
 
+## [1.5.0] – 2026-12-25
+### Usunięcie generatora AI — 100% pracy lokalnej i offline
+Usunięto w całości generator AI oraz serwer backendowy. Aplikacja jest teraz w pełni statycznym narzędziem PWA gotowym do publikacji na GitHub Pages bez kluczy API.
+
+- **Zmiana:** Usunięto generator AI, backend Node.js/Express oraz zbędne zależności serwerowe — żadne treści nie opuszczają przeglądarki użytkownika.
+- **Zmiana:** Usunięto przyciski generowania AI, baner „tryb bez funkcji AI” oraz formularzowe blokady wysyłki do AI; wszystkie funkcje ręczne, biblioteka materiałów, quizy, prezentacja i wydruki A4 pozostały bez zmian.
+- **Poprawka:** Uproszczono uruchamianie i publikację na GitHub Pages do czystego Vite SPA (bez zmiennej `VITE_API_BASE_URL` i bez serwera WebSocket z middleware Express).
+- **Bezpieczeństwo:** Zachowano pełną kompatybilność wsteczną z lokalną bazą IndexedDB (`katecheza_szkola_db`) oraz istniejącymi kopiami zapasowymi JSON.
+
 ## [1.4.0] – 2026-12-24
 ### Wersjonowanie, historia zmian i informacje o aktualizacjach
 Aplikacja pokazuje teraz aktualny numer wersji, datę kompilacji, pełną listę zmian oraz informuje o dostępnych i zainstalowanych aktualizacjach.

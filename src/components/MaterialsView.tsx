@@ -17,10 +17,7 @@ import {
   LessonPlan,
   LessonSettings,
 } from '../types/lesson';
-import {
-  LibraryLessonItem,
-  TeacherLibraryData,
-} from '../types/library';
+import { TeacherLibraryData } from '../types/library';
 import {
   formatLessonAsText,
   sanitizeFilename,
@@ -35,13 +32,7 @@ interface MaterialsViewProps {
   savedLessons: LessonPlan[];
   biblicalLibrary: BiblicalEntry[];
   teacherLibrary: TeacherLibraryData;
-  aiAvailable: boolean | null;
   onChangeTeacherLibrary: (next: TeacherLibraryData) => void;
-  onGenerateAiLessonDraft?: (
-    topic: string,
-    grade: GradeLevel,
-    durationMinutes: number
-  ) => Promise<Partial<LibraryLessonItem> | null>;
   onSaveCurrentLesson: () => void;
   onOpenLesson: (lesson: LessonPlan) => void;
   onPresentLesson: (lesson: LessonPlan) => void;
@@ -61,9 +52,7 @@ export function MaterialsView({
   savedLessons,
   biblicalLibrary,
   teacherLibrary,
-  aiAvailable,
   onChangeTeacherLibrary,
-  onGenerateAiLessonDraft,
   onSaveCurrentLesson,
   onOpenLesson,
   onPresentLesson,
@@ -299,9 +288,7 @@ export function MaterialsView({
       {subTab === 'biblioteka' && (
         <LibraryHubView
           library={teacherLibrary}
-          aiAvailable={aiAvailable}
           onChangeLibrary={onChangeTeacherLibrary}
-          onGenerateAiLessonDraft={onGenerateAiLessonDraft}
         />
       )}
 

@@ -35,25 +35,25 @@ test('compareVersions poprawnie porównuje wersje SemVer i prefiks v', () => {
 });
 
 test('hasBeenUpdatedSince nie pokazuje fałszywego banera przy pierwszym uruchomieniu', () => {
-  assert.equal(hasBeenUpdatedSince(null, '1.4.0'), false);
-  assert.equal(hasBeenUpdatedSince(undefined, '1.4.0'), false);
-  assert.equal(hasBeenUpdatedSince('', '1.4.0'), false);
-  assert.equal(hasBeenUpdatedSince('   ', '1.4.0'), false);
-  assert.equal(hasBeenUpdatedSince('1.4.0', '1.4.0'), false);
-  assert.equal(hasBeenUpdatedSince('1.5.0', '1.4.0'), false);
-  assert.equal(hasBeenUpdatedSince('1.3.0', '1.4.0'), true);
-  assert.equal(hasBeenUpdatedSince('1.0.0', '1.4.0'), true);
+  assert.equal(hasBeenUpdatedSince(null, '1.5.0'), false);
+  assert.equal(hasBeenUpdatedSince(undefined, '1.5.0'), false);
+  assert.equal(hasBeenUpdatedSince('', '1.5.0'), false);
+  assert.equal(hasBeenUpdatedSince('   ', '1.5.0'), false);
+  assert.equal(hasBeenUpdatedSince('1.5.0', '1.5.0'), false);
+  assert.equal(hasBeenUpdatedSince('1.6.0', '1.5.0'), false);
+  assert.equal(hasBeenUpdatedSince('1.4.0', '1.5.0'), true);
+  assert.equal(hasBeenUpdatedSince('1.0.0', '1.5.0'), true);
 });
 
 test('getChangesSince zwraca wyłącznie wpisy nowsze niż podana wersja', () => {
   assert.deepEqual(
-    getChangesSince('1.3.0').map((e) => e.version),
-    ['1.4.0']
+    getChangesSince('1.4.0').map((e) => e.version),
+    ['1.5.0']
   );
   assert.deepEqual(
-    getChangesSince('1.2.0').map((e) => e.version),
-    ['1.4.0', '1.3.0']
+    getChangesSince('1.3.0').map((e) => e.version),
+    ['1.5.0', '1.4.0']
   );
-  assert.deepEqual(getChangesSince('1.4.0'), []);
+  assert.deepEqual(getChangesSince('1.5.0'), []);
   assert.equal(getChangesSince(null).length, CHANGELOG.length);
 });
